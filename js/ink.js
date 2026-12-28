@@ -15,6 +15,10 @@ const Ink = (() => {
   zone.forEach((z, i) => add('hill' + i, z[2], z[2], z[2]));
   const house = [['#ecd8b0', '#f6e9cc', '#e2c794', '#bb8653'], ['#cfe6c3', '#ecf6e0', '#b5d6a6', '#b57f4d'], ['#bcd8ee', '#e6f2fa', '#a3c6e2', '#a87148'], ['#e6c2dc', '#f9e6f1', '#d6a4c8', '#96603f']];
   house.forEach((z, i) => add('wall' + i, z[2], z[2], z[2]));
+  // Walls and floors room by room: living (by house), kitchen, bathroom, bedroom, garden, playroom.
+  [['#fbe8c0', '#efd193', '#c98f58'], ['#d3eef0', '#a5d6dc', '#9dbcc4'], ['#dcd3f3', '#bfb0e6', '#8a6a9c'], ['#aee0f7', '#c9ecfa', '#7fbd5b'], ['#ffd9c2', '#f7b896', '#a8643f']].forEach((c, i) => { add('room' + (i + 1), c[0], c[1], c[1]); add('floor' + (i + 1), c[2], c[2], c[2]); });
+  add('nightsky', '#34457d', '#4a5c99', '#34457d');
+  house.forEach((z, i) => { add('living' + i, z[0], z[2], z[2]); add('boards' + i, z[3], z[3], z[3]); });
   const date = [zone[0], ['#f3c6a0', '#fce9d2', '#e5ab7d', '#a5673f'], ['#a98be0', '#f0b6dd', '#8f6fcb', '#6a4d9e'], ['#33457f', '#8088bd', '#2b3a6c', '#46568c']];
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const pal = new Float32Array(list.length * 9); list.forEach((l, i) => l.forEach((h, t) => pal.set(rgb(h), i * 9 + t * 3)));

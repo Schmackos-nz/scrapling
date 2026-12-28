@@ -39,12 +39,12 @@ console.time('14 days catch-up'); { const s = S.create('T', 0); s.fed = 1e9; S.a
 }
 
 if (on('family')) {
-  const N = +process.argv[3] || 6, at = { crush: [], mate: [], egg: [], gen2: [], gen3: [] }; let ended = 0; const why = {};
+  const N = +process.argv[3] || 6, DAYS = +process.argv[4] || 40, at = { crush: [], mate: [], egg: [], gen2: [], gen3: [] }; let ended = 0; const why = {};
   for (let i = 0; i < N; i++) {
     const s = S.create('T', 0), got = {}; let t = 0, j = 0; const see = (k, v) => { if (v && !got[k]) { got[k] = 1; at[k].push(+(s.t / HR).toFixed(1)); } };
-    while (t < 40 * 24 * HR && s.mode !== 'dead') { t += [4, 6, 5, 9][j++ % 4] * HR; S.advance(s, t); care(s); see('crush', s.crush); see('mate', s.mate); see('egg', s.kids.length); see('gen2', s.gen > 1); see('gen3', s.gen > 2); JSON.stringify(s); }
+    while (t < DAYS * 24 * HR && s.mode !== 'dead') { t += [4, 6, 5, 9][j++ % 4] * HR; S.advance(s, t); care(s); see('crush', s.crush); see('mate', s.mate); see('egg', s.kids.length); see('gen2', s.gen > 1); see('gen3', s.gen > 2); JSON.stringify(s); }
     if (s.mode === 'dead') ended++; for (const p of s.past) why[p.w] = (why[p.w] || 0) + 1;
-    console.log('40 days:', s.mode === 'dead' ? 'line ended ' + (s.t / 24 / HR).toFixed(1) + 'd' : 'alive', 'gen', s.gen, 'zone', s.zone + 1, 'house', s.house, 'folks', S.everyone(s).length, 'coins', s.coins, 'died', s.past.length);
+    console.log(DAYS + ' days:', s.mode === 'dead' ? 'line ended ' + (s.t / 24 / HR).toFixed(1) + 'd' : 'alive', 'gen', s.gen, 'zone', s.zone + 1, 'house', s.house, 'folks', S.everyone(s).length, 'coins', s.coins, 'died', s.past.length);
   }
   for (const k in at) { const a = at[k].sort((x, y) => x - y); console.log(k.padEnd(6), 'reached', a.length + '/' + N, 'hours: first', a[0], 'middle', a[a.length >> 1], 'last', a[a.length - 1]); }
   console.log('lines ended', ended, 'causes', why);

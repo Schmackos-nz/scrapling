@@ -12,5 +12,5 @@ No build step: open `index.html`.
 - `js/art.js` sprites and fonts as text, in three tones.
 - `js/ink.js` what colour each tone becomes once the screen can show it.
 - `js/game.js` drawing (128 wide, as tall as the window), menus, mini games, input, saving (localStorage).
-- `node test/balance.js [owners|neglect|pace|family [runs]]` plays weeks of real time with different kinds of owner.
+- `node test/balance.js [owners|neglect|pace|family [runs [days]]]` plays weeks of real time with different kinds of owner.
 - `node test/sheet.js out.html` puts every sprite on one page.

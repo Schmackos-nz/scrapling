@@ -79,7 +79,7 @@ const Sim = (() => {
   const NAMES = { m: ['Biff', 'Gristle', 'Rascal', 'Turnip', 'Clonk', 'Bruno', 'Scuff', 'Tater', 'Mungo', 'Otis', 'Boris', 'Chip', 'Digby', 'Rufus', 'Wallop', 'Barnaby'], f: ['Mochi', 'Pudge', 'Nubbin', 'Dumpling', 'Pickle', 'Dot', 'Maple', 'Olive', 'Poppy', 'Tilly', 'Bramble', 'Fern', 'Hazel', 'Juno', 'Peaches', 'Mabel'] };
   const FURS = 8, MARKS = 5, GROWN = 20;
   // What makes each creature itself. The head of the house keeps these on the save itself; everyone else is one of these objects.
-  const P = ['pid', 'name', 'sex', 'born', 'life', 'lvl', 'xp', 'str', 'agi', 'vit', 'inh', 'gear', 'hp', 'hurt', 'heal', 'wound', 'form', 'slob', 'awake', 'gen', 'kc', 'fur', 'mark', 'pa', 'out', 'old', 'egg', 'crit'];
+  const P = ['pid', 'name', 'sex', 'born', 'life', 'lvl', 'xp', 'str', 'agi', 'vit', 'inh', 'gear', 'hp', 'hurt', 'heal', 'wound', 'form', 'slob', 'awake', 'gen', 'kc', 'fur', 'mark', 'pa', 'out', 'old', 'egg', 'crit', 'loo', 'going'];
 
   const rnd = Math.random, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const pick = a => a[Math.floor(rnd() * a.length)];
@@ -102,7 +102,7 @@ const Sim = (() => {
   }
   // Fills in anything an older save lacks.
   function migrate(s) {
-    const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0,
+    const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0,
       mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, began: s.born };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
     return s;
@@ -110,7 +110,7 @@ const Sim = (() => {
   const fullname = (s, sex) => { const used = [s, s.mate, ...s.kids, ...s.past.slice(-6).map(p => ({ name: p.n }))].filter(Boolean).map(p => p.name), f = NAMES[sex].filter(n => !used.includes(n)); return pick(f.length ? f : NAMES[sex]); };
   function person(s, o) {
     const sex = o.sex || pick(['m', 'f']);
-    return { pid: s.npid++, name: fullname(s, sex), sex, born: s.t, life: lifespan(), lvl: 1, xp: 0, str: 0, agi: 0, vit: 0, inh: 0, gear: { weapon: null, hat: null, armour: null, charm: null }, hp: 40, hurt: 0, heal: 0, wound: 0, form: '', slob: 0, awake: 0, gen: 1, kc: 0, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0, ...o };
+    return { pid: s.npid++, name: fullname(s, sex), sex, born: s.t, life: lifespan(), lvl: 1, xp: 0, str: 0, agi: 0, vit: 0, inh: 0, gear: { weapon: null, hat: null, armour: null, charm: null }, hp: 40, hurt: 0, heal: 0, wound: 0, form: '', slob: 0, awake: 0, gen: 1, kc: 0, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0, ...o };
   }
   const everyone = s => s.mate ? [s, s.mate, ...s.kids] : s.kids.length ? [s, ...s.kids] : [s];
   const folks = s => everyone(s).filter(p => !p.egg);
@@ -119,7 +119,7 @@ const Sim = (() => {
   const byId = (s, id) => everyone(s).find(p => p.pid === id);
   const mine = (s, p) => p.pa.includes(s.pid);
   // Who goes out: the head, the mate and up to two youngsters who are big enough.
-  const party = s => { const ok = p => p.out && !p.egg && !p.hurt && p.lvl >= 5 && p.hp > stats(p, null, s).max * 0.5; return [s, ...(s.mate && ok(s.mate) ? [s.mate] : []), ...s.kids.filter(ok).slice(0, 2)]; };
+  const party = s => { const ok = p => p.out && !p.egg && !p.hurt && !p.going && p.lvl >= 5 && p.hp > stats(p, null, s).max * 0.5; return [s, ...(s.mate && ok(s.mate) ? [s.mate] : []), ...s.kids.filter(ok).slice(0, 2)]; };
   const note = (s, m) => { s.log.push({ t: s.t, m }); if (s.log.length > 60) s.log.shift(); };
 
   // ---- stats
@@ -403,7 +403,16 @@ const Sim = (() => {
     for (const p of lost) if (folks(s).length > 1) dieP(s, p, 'battle', ev); else { p.hurt = 1; p.heal = 0; p.crit = CRIT; }
   }
 
+  // Rooms in a row: living room, kitchen, bathroom, then a bedroom, garden and playroom as the house grows.
+  const rooms = s => 3 + s.house;
+  const potty = s => { let n = 0; for (const p of folks(s)) if (p.loo < 75 && !p.going) { p.going = 30; n++; } return n; };
+
   // ---- the world
+  // The clock runs millions of steps when catching up, so comfort is re-added once a game minute and
+  // top health only when level, gear, training or mood could have changed it.
+  const cfs = new WeakMap(), maxes = new WeakMap();
+  function cfq(s, k) { let c = cfs.get(s); if (!c || s.t >= c.t || s.t < c.t - 60000) cfs.set(s, c = { t: s.t + 60000, v: {} }); return k in c.v ? c.v[k] : c.v[k] = cf(s, k); }
+  function maxq(p, s) { const g = p.gear, c = maxes.get(p), u = SLOTS.reduce((a, k) => a + (g[k] ? g[k].up : 0), p.vit * 100); if (c && c.l === p.lvl && c.u === u && c.a === g.weapon && c.b === g.hat && c.c === g.armour && c.d === g.charm) return c.m; const m = stats(p, null, s).max; maxes.set(p, { l: p.lvl, u, a: g.weapon, b: g.hat, c: g.armour, d: g.charm, m }); return m; }
   function step(s, dt, busy, ev) {
     s.t += dt * 1000;
     if (s.mode === 'dead') return;
@@ -419,28 +428,35 @@ const Sim = (() => {
       if (s.era < want) { s.era++; note(s, ERA[s.era].log); }
       if (s.mate && s.eggT > 0) { if (s.fed > 20 && s.mood > 30 && canEgg(s)) s.eggT -= dt; if (s.eggT <= 0) { if (room(s) < 1) flyNest(s); if (room(s) > 0) layEgg(s, ev); else s.eggT = 600; } }
     }
-    s.fed = Math.max(0, s.fed - h * 11 * slow * (away ? 1.15 : 1) * (1 + 0.08 * n) * (1 - cf(s, 'fed')));
-    s.clean = Math.max(0, s.clean - h * (9 * slow + s.poops.length * 1.5) * (s.soiled ? 2.5 : 1) * (s.fresh > s.t ? 0.4 : 1) * (1 - cf(s, 'clean')));
-    s.mood = Math.max(0, s.mood - h * (8 * slow + (s.fed <= 0) * 8 + (s.clean < 20) * 5 + s.sick * 5) * (1 - cf(s, 'mood')));
-    if (asleep) s.rest = Math.min(100, s.rest + h * (s.lights ? 45 : 70) * (s.own.bed ? 1.4 : 1) * dreamX(s)); else s.rest = Math.max(0, s.rest - h * (away ? 9 : 6) * (1 - cf(s, 'rest')));
+    s.fed = Math.max(0, s.fed - h * 11 * slow * (away ? 1.15 : 1) * (1 + 0.08 * n) * (1 - cfq(s, 'fed')));
+    s.clean = Math.max(0, s.clean - h * (9 * slow + s.poops.length * 1.5) * (s.soiled ? 2.5 : 1) * (s.fresh > s.t ? 0.4 : 1) * (1 - cfq(s, 'clean')));
+    s.mood = Math.max(0, s.mood - h * (8 * slow + (s.fed <= 0) * 8 + (s.clean < 20) * 5 + s.sick * 5) * (1 - cfq(s, 'mood')));
+    if (asleep) s.rest = Math.min(100, s.rest + h * (s.lights ? 45 : 70) * (s.own.bed ? 1.4 : 1) * dreamX(s)); else s.rest = Math.max(0, s.rest - h * (away ? 9 : 6) * (1 - cfq(s, 'rest')));
     if (!asleep) { s.dream = 0; s.sweet = false; } else if (!s.sweet) s.dream = Math.max(0, s.dream - dt * 2.5);
     if (!asleep) { const bad = Math.min(s.fed, s.clean, s.mood) < 15; for (const p of all) { p.awake += dt; if (bad) p.slob += dt; } }
     if (s.own.robot && s.poops.length) { s.robT += dt; if (s.robT > 2400) { s.robT = 0; s.poops.shift(); ev && ev({ k: 'robot' }); } }
     // nature calls
-    s.pooT -= dt * slow * (1 + 0.2 * n) * (s.fed > 0 ? 1 : 0.3) * (1 - cf(s, 'tidy'));
-    if (s.pooT <= 0) {
-      s.pooT = (1.6 + rnd() * 1.4) * H;
-      if (s.mode === 'home' && s.poops.length < MAXPOO) { s.poops.push(4 + Math.floor(rnd() * 48)); ev && ev({ k: 'poo' }); }
-      else if (s.own.pants > 0) { s.own.pants--; ev && ev({ k: 'pants' }); }
-      else s.soiled = true;
+    const tidy = 1 - cfq(s, 'tidy');
+    for (const p of all) if (!p.egg) {
+      if (p.going > 0) { p.going -= dt; if (p.going <= 0) { p.going = 0; p.loo = 100; ev && ev({ k: 'flush', p }); } continue; }
+      p.loo = Math.max(0, p.loo - h * 43 * slow * (p === s ? 1 : 0.5) * (s.fed > 0 ? 1 : 0.3) * tidy);
+      const gone = away && (p === s || p.out && p.lvl >= 5), here = !gone && !asleep;
+      if (grown(p)) { if (p.loo <= 8 && here) p.going = 30; } // grown-ups hold on, then go and find the toilet
+      else if (p.loo <= 0) {
+        if (here && rnd() < (p.lvl < 5 ? 0.1 : p.lvl < 11 ? 0.3 : 0.5)) { p.going = 30; continue; } // now and then a little one makes it in time
+        p.loo = 100;
+        if (here && s.poops.length < MAXPOO) { s.poops.push(Math.floor(4 + rnd() * (rooms(s) * 64 - 16))); ev && ev({ k: 'poo', p }); }
+        else if (s.own.pants > 0) { s.own.pants--; ev && ev({ k: 'pants' }); }
+        else { s.soiled = true; s.soiler = p.pid; }
+      }
     }
     if (!s.sick && rnd() < h * (s.poops.length * 0.012 + (s.clean < 15 ? 0.09 : 0) + (s.soiled ? 0.02 : 0))) { s.sick = true; note(s, `${s.name} fell ill`); ev && ev({ k: 'sick' }); }
     // danger of dying: starving 20h, untreated injury 16h, sickness 24h
-    let d = 0, w = '', m = 1 - cf(s, 'mend') * 0.5;
+    let d = 0, w = '', m = 1 - cfq(s, 'mend') * 0.5;
     if (s.sick) { d += 100 / 24; w = 'illness'; } if (s.fed <= 0) { d += 100 / 20; w = 'hunger'; } if (s.hurt === 1) { d += 100 / 16; w = 'its wounds'; }
     if (d) { s.peril += Math.min(d, 100 / 13) * m * h; s.why = w; if (s.peril >= 100) return dieP(s, s, w, ev); } else s.peril = Math.max(0, s.peril - h * 20);
     // healing
-    const max = stats(s).max, mend = 1 + cf(s, 'mend');
+    const max = maxq(s, s), mend = 1 + cfq(s, 'mend');
     if (s.hurt === 2 && !away) { s.heal -= dt * mend; if (s.heal <= 0) { s.hurt = 0; note(s, `${s.name} is back on its feet`); ev && ev({ k: 'well' }); } }
     if (!away && s.hurt !== 1 && !s.sick && s.fed > 0) s.hp = Math.min(max, s.hp + max * dt / (s.hurt ? 2400 : s.lvl < 5 ? 100 : 330) * mend);
     if (s.hp > max) s.hp = max;
@@ -448,7 +464,7 @@ const Sim = (() => {
       if (p.hurt === 1) { p.wound += 100 / 16 * m * h; if (p.wound >= 100) { dieP(s, p, 'wounds', ev); return; } }
       if (away && (p.hurt !== 2)) continue;
       if (p.hurt === 2) { p.heal -= dt * mend; if (p.heal <= 0) { p.hurt = 0; p.wound = 0; note(s, `${p.name} is back on form`); } }
-      if (p.hurt !== 1 && s.fed > 0) { const q = stats(p, null, s).max; if (p.hp < q) p.hp = Math.min(q, p.hp + q * dt / (p.hurt ? 2400 : 330) * mend); else p.hp = q; }
+      if (p.hurt !== 1 && s.fed > 0) { const q = maxq(p, s); if (p.hp < q) p.hp = Math.min(q, p.hp + q * dt / (p.hurt ? 2400 : 330) * mend); else p.hp = q; }
     }
 
     if (s.mode === 'fight') { stepFight(s.fight, ev); if (s.fight.end) endFight(s, ev); return; }
@@ -463,10 +479,10 @@ const Sim = (() => {
       if (boss) s.snap = { f: JSON.parse(JSON.stringify(s.fight)), look: look(s, s) };
       ev && ev({ k: 'meet', boss });
     } else if (s.mode === 'won') {
-      if (s.left > 0 && !unfit(s) && s.hp / max > NERVE[s.nerve].flee + 0.15) { s.mode = 'walk'; s.timer = 4; } else goHome(s);
+      if (s.left > 0 && !(grown(s) && s.loo <= 5) && !unfit(s) && s.hp / max > NERVE[s.nerve].flee + 0.15) { s.mode = 'walk'; s.timer = 4; } else goHome(s);
     } else if (s.mode === 'back') { s.mode = 'home'; s.timer = s.lvl < 5 ? 25 : 60; }
     else if (s.mode === 'home') {
-      if (busy) return;
+      if (busy || s.going > 0) return;
       if (s.rest < 14 && !s.sick) { s.mode = 'sleep'; return; }
       if (!unfit(s) && s.hp / max > 0.85) sendOut(s); else s.timer = 5;
     }
@@ -542,7 +558,7 @@ const Sim = (() => {
     if (g && g.one && s.own[k]) return 'owned'; if (s.coins < cost) return 'poor';
     s.coins -= cost; if (f) s.larder[k]++; else if (k === 'potion') s.potions++; else s.own[k] = (s.own[k] || 0) + 1; return '';
   }
-  function buyHouse(s) { const h = HOUSES[s.house + 1]; if (!h) return 'owned'; if (s.coins < h.cost) return 'poor'; s.coins -= h.cost; s.house++; s.mood = 100; note(s, `Moved into a ${h.n.toLowerCase()}!`); return ''; }
+  function buyHouse(s) { const h = HOUSES[s.house + 1]; if (!h) return 'owned'; if (s.coins < h.cost) return 'poor'; s.coins -= h.cost; s.house++; s.mood = 100; s.poops = []; note(s, `Moved into a ${h.n.toLowerCase()}!`); return ''; }
   const price = i => sellVal(i) * 8;
   function rack(s) { // four pieces of gear, new every 4 hours
     if (!s.shop || s.t >= s.shop.t) s.shop = { t: s.t + 4 * H * 1000, items: SLOTS.map(sl => { const x = rnd(); return makeItem(s, s.zone, x < 0.08 ? 3 : x < 0.35 ? 2 : 1, sl); }) };
@@ -561,6 +577,6 @@ const Sim = (() => {
     for (const p of folks(s)) { const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(p) - (p.str + p.agi + p.vit))); p[stat] += g; best = Math.max(best, g); }
     return best;
   }
-  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
+  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, rooms, potty, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
