@@ -1,0 +1,38 @@
+// node test/balance.js [owners|neglect|pace]  - plays days of real time with different kinds of owner.
+const S = require('../js/sim.js');
+const HR = 3600e3;
+function care(s) {
+  if (s.mode === 'dead') return;
+  if (s.sick) S.medicine(s);
+  if (s.hurt === 1) S.bandage(s);
+  for (const k of ['stew', 'meat', 'berry', 'cake']) if (s.larder[k] > 0 && s.fed < 60) S.feed(s, k);
+  while (s.fed < 80) S.feed(s, 'gruel');
+  s.poops = []; s.soiled = false; s.clean = 100;
+  for (let i = 0; i < 3; i++) S.train(s, ['str', 'agi', 'vit'][i], 0.7);
+  for (const k of S.SLOTS) { const g = s.gear[k]; if (g && S.upCost(g) < s.coins * 0.6) S.upgrade(s, g); }
+}
+function run(label, gaps, days, nerve = 1, verbose) {
+  let t = Date.UTC(2026, 0, 1), s = S.create('T', t), i = 0; const end = t + days * 24 * HR; let day = 0; s.nerve = nerve; let line = [];
+  while (t < end && s.mode !== 'dead') {
+    t += gaps[i++ % gaps.length] * HR; S.advance(s, t); care(s);
+    const d = Math.floor((s.t - s.born) / (24 * HR)); if (d !== day) { day = d; line.push(`d${d}:L${s.lvl}/Z${s.zone + 1}`); }
+  }
+  console.log(label.padEnd(22), s.mode === 'dead' ? `DEAD ${s.why} @${((s.died - s.born) / HR).toFixed(0)}h` : 'alive', `kills ${s.tot.kills} downs ${s.tot.downs} fled ${s.tot.fled} items ${s.tot.items} coins ${s.coins}`, s.form, line.join(' '));
+  return s;
+}
+const part = process.argv[2] || 'all', on = p => part === 'all' || part === p;
+if (on('owners')) for (let i = 0; i < 2; i++) {
+  run('attentive', [2, 2, 2, 2, 2, 2, 3, 9], 14);
+  run('casual', [4, 6, 5, 9], 14);
+  run('careless', [12], 14);
+  run('reckless casual', [4, 6, 5, 9], 14, 2);
+}
+if (on('neglect')) { const dead = []; for (let i = 0; i < 40; i++) { const s = S.create('T', 0); S.advance(s, 200 * HR); dead.push([s.died / HR, s.why]); }
+dead.sort((a, b) => a[0] - b[0]); console.log('never visited: dies at h', dead[0], dead[20], dead[39]);
+let bad = 0; for (let i = 0; i < 300; i++) { const s = S.create('T', 0); S.advance(s, 1 * HR); care(s); S.advance(s, 13 * HR); if (s.mode === 'dead') bad++; }
+console.log('dead after a 12h absence:', bad, '/ 300'); }
+if (on('pace')) {
+{ const s = S.create('T', 0); let line = ''; for (const m of [2, 5, 10, 20, 30, 60, 120]) { S.advance(s, m * 60e3); line += ` ${m}m:L${s.lvl} k${s.tot.kills} i${s.tot.items}`; } console.log('first session', line); }
+{ let w = 0, tk = 0; const s = S.create('T', 0); s.mode = 'home'; s.hp = 40; for (let i = 0; i < 200; i++) { const f = S.makeFight(s, S.enemy(0)); while (!f.end) S.stepFight(f); w += f.end === 'win'; tk += f.tick; } console.log('naked zone1 win', w / 200, 'secs', tk / 2000); }
+console.time('14 days catch-up'); { const s = S.create('T', 0); s.fed = 1e9; S.advance(s, 14 * 24 * HR); } console.timeEnd('14 days catch-up');
+}

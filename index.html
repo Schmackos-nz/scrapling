@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scrapling</title>
+<meta name="description" content="A pocket pet that fights its own battles. Feed it, wash it, patch it up.">
+<meta name="theme-color" content="#e8643c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scrapling">
+<meta property="og:title" content="Scrapling">
+<meta property="og:description" content="A pocket pet that fights its own battles. Feed it, wash it, patch it up.">
+<meta property="og:image" content="https://schmackos-nz.github.io/scrapling/icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="shell">
+  <h1 id="logo">Scrapling</h1>
+  <div id="bezel"><canvas id="lcd" role="img" aria-label="Pet screen"></canvas></div>
+  <div id="keys">
+    <button id="kA" aria-label="A, next">A</button>
+    <button id="kB" aria-label="B, choose">B</button>
+    <button id="kC" aria-label="C, back">C</button>
+  </div>
+</main>
+<p id="live" aria-live="polite"></p>
+<dialog id="namer">
+  <form method="dialog">
+    <label for="nm">Name your egg</label>
+    <input id="nm" maxlength="10" autocomplete="off" autocapitalize="words" spellcheck="false" required>
+    <div><button type="button" id="nmRand">Random</button><button id="nmOk">Start</button></div>
+  </form>
+</dialog>
+<script src="js/sim.js"></script>
+<script src="js/art.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
