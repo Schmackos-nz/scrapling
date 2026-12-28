@@ -85,7 +85,7 @@ const Sim = (() => {
   // Fills in anything an older save lacks.
   function migrate(s) {
     const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0,
-      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, robT: 0, shop: null, era: 0, seen: 0, began: s.born };
+      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, robT: 0, dream: 0, shop: null, era: 0, seen: 0, began: s.born };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
     return s;
   }
@@ -387,7 +387,8 @@ const Sim = (() => {
     s.fed = Math.max(0, s.fed - h * 11 * slow * (away ? 1.15 : 1) * (1 + 0.08 * n) * (1 - cf(s, 'fed')));
     s.clean = Math.max(0, s.clean - h * (9 * slow + s.poops.length * 1.5) * (s.soiled ? 2.5 : 1) * (s.fresh > s.t ? 0.4 : 1) * (1 - cf(s, 'clean')));
     s.mood = Math.max(0, s.mood - h * (8 * slow + (s.fed <= 0) * 8 + (s.clean < 20) * 5 + s.sick * 5) * (1 - cf(s, 'mood')));
-    if (asleep) s.rest = Math.min(100, s.rest + h * (s.lights ? 45 : 70) * (s.own.bed ? 1.4 : 1)); else s.rest = Math.max(0, s.rest - h * (away ? 9 : 6) * (1 - cf(s, 'rest')));
+    if (asleep) s.rest = Math.min(100, s.rest + h * (s.lights ? 45 : 70) * (s.own.bed ? 1.4 : 1) * dreamX(s)); else s.rest = Math.max(0, s.rest - h * (away ? 9 : 6) * (1 - cf(s, 'rest')));
+    s.dream = asleep ? Math.max(0, s.dream - dt * 2.5) : 0;
     if (!asleep) { const bad = Math.min(s.fed, s.clean, s.mood) < 15; for (const p of all) { p.awake += dt; if (bad) p.slob += dt; } }
     if (s.own.robot && s.poops.length) { s.robT += dt; if (s.robT > 2400) { s.robT = 0; s.poops.shift(); ev && ev({ k: 'robot' }); } }
     // nature calls
@@ -515,6 +516,9 @@ const Sim = (() => {
   function buyGear(s, id) { const r = rack(s), i = r.findIndex(x => x.id === id); if (i < 0) return 'gone'; const c = price(r[i]); if (s.coins < c) return 'poor'; s.coins -= c; stash(s, r.splice(i, 1)[0]); return ''; }
   // What the screen has learned to show, and what taught it.
   const ERA = [{ n: 'Grey screen' }, { n: 'First colours', how: 'beating a boss', log: 'The world has a hint of colour!' }, { n: 'Full colour', how: 'finding love', log: 'Love filled the world with colour!' }, { n: 'Fine detail', how: 'having a child', log: 'Everything looks sharper with a little one around!' }, { n: 'Golden age', how: 'a new generation leading', log: 'A golden age begins!' }];
+  // Dream buff, 0-100, drains in 40 seconds. From 80 up, sleep is 10 times faster: 90% less time.
+  const dreamX = s => 1 + 9 * Math.min(1, s.dream / 80);
+  const soothe = (s, d) => { s.dream = clamp(s.dream + d, 0, 100); };
   const trainCap = s => 3 + s.lvl * 2 + (s.inh || 0);
   function train(s, stat, score) { // score 0..1
     s.mood = Math.min(100, s.mood + 8 + 17 * score); s.rest = Math.max(0, s.rest - 4);
@@ -522,6 +526,6 @@ const Sim = (() => {
     for (const p of folks(s)) { const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(p) - (p.str + p.agi + p.vit))); p[stat] += g; best = Math.max(best, g); }
     return best;
   }
-  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
+  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
