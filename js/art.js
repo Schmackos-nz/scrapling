@@ -105,7 +105,22 @@ const Art = (() => {
     bag: full(`....###.... ...#...#... ..#######.. .#ooooooo#. #ooooooooo# #oo#####oo# #oo#ooo#oo# #oo#####oo# #ooooooooo# .#+++++++#. ..#######..`),
     stats: full(`.........## ........### ........##. .....#..##. .....#..##. ..#..#..##. ..#..#..##. ..#..#..##. #.#..#..##. #.#..#..##. ###########`),
     quest: full(`##.......## .##.....##. ..##...##.. ...##.##... ....###.... ....###.... ...##.##... #.##...##.# ###.....### .##.....##. #.##...##.#`),
-    more: full(`.#########. #ooooooooo# #o#######o# #ooooooooo# #o#####ooo# #ooooooooo# #o#######o# #ooooooooo# #o####oooo# #ooooooooo# .#########.`)
+    more: full(`.#########. #ooooooooo# #o#######o# #ooooooooo# #o#####ooo# #ooooooooo# #o#######o# #ooooooooo# #o####oooo# #ooooooooo# .#########.`),
+    bed: full(`........... #.......... #.......... #.###...... ##ooo#####. ##ooo#++++# #########++# #ooooooooo# ########### #.........# #.........#`),
+    shop: full(`########### #o#+#o#+#o# #o#+#o#+#o# .#.#.#.#.#. .#ooooooo#. .#o###o##o# .#o#+#o##o# .#o#+#oooo# .#o#+#oooo# .########## ...........`),
+    family: full(`..##....... .#oo#..##.. .#oo#.#oo#. ..##..#oo#. .#oo#..##.. #oooo##oo#. #oooo#oooo# #oo##.#ooo# .#o#oo#oo#. .#o#oo#oo#. .##.##.##..`)
+  };
+  const goods = {
+    soap: full(`.......o#.. ...####.... ..#oooo##.. .#ooooo++#. #oo##oo++#. #ooooo+++#. .#++++++#.. ..######...`),
+    pants: half(`##### #oooo #++++ #oooo #ooo# #oo#. ###..`),
+    robot: half(`.....# ....## ..#### .#oooo #oo#oo #oo#oo #ooooo #+++++ ###### .##.##`),
+    ball: half(`..### .#ooo #oo++ #o+++ #oo++ #oooo .#+oo ..###`),
+    music: half(`....## ....#o ...### .##### .#oooo .#o+oo .#oooo ######`),
+    telly: full(`..#.....#.. ...#...#... ....#.#.... ########### #ooooooo#o# #o++oooo### #o+ooooo#o# #ooooooo### #ooooooo#o# ########### ..##...##..`),
+    bed: full(`........... #.......... #.###...... ##ooo#####. ##ooo#++++# #########++# #ooooooooo# ########### #.........#`),
+    fridge: full(`######### #ooooooo# #ooooo#o# #ooooo#o# #ooooooo# ######### #ooooo#o# #ooooo#o# #ooooo#o# #ooooooo# #o+++++o# #ooooooo# ######### .##...##.`),
+    flowers: full(`..##..##.. .#oo##oo#. .#o+oo+o#. ..#oooo#.. ..##++##.. ...####... ....##.... ..#.##.#.. ...####... ....##....`),
+    house: half(`.....# ....#o ...#oo ..#ooo .#oooo ###### .#oooo .#oo## .#oo#+ .#oo#+ .#####`)
   };
   const grave = half(`.....### ...##ooo ..#ooooo .#oooo## .#oooo## .#oo#### .#oooo## .#oooo## .#oooo## .#oooooo .#oooo++ .#ooo+++ ########`);
   const ghost = half(`...### ..#ooo .#oooo .#o#oo .#o#oo .#oooo .#ooo# .#oooo .#oooo .#o#oo ..#.##`);
@@ -117,6 +132,6 @@ const Art = (() => {
   const font = F.map((h, i) => { let c = h.match(/../g).map(x => parseInt(x, 16)); if (i === 0) return [0, 0, 0]; while (c.length > 1 && !c[0]) c.shift(); while (c.length > 1 && !c[c.length - 1]) c.pop(); return c; });
   const tinySrc = 'A25755 B65656 C34443 D65556 E74647 F74644 G34553 H55755 I72227 J11152 K55655 L44447 M57755 N65555 O25552 P65644 Q25563 R65655 S34216 T72222 U55557 V55552 W55775 X55255 Y55222 Z71247 075557 126227 271747 371717 455711 574717 647757 771122 875757 975717 .00002 :02020 /11244 %51245 +02720 -00700 !22202 ?71202 \'22000 $36236 ,00024';
   const tiny = {}; tinySrc.split(' ').forEach(s => { tiny[s[0]] = [...s.slice(1)].map(Number); });
-  return { pets, weapon, hat, armourIcon, charm, food, poop, cup, bowl, foe, boss, prop, icon, grave, ghost, rock, plaster, font, tiny };
+  return { pets, weapon, hat, armourIcon, charm, food, poop, cup, bowl, goods, foe, boss, prop, icon, grave, ghost, rock, plaster, font, tiny };
 })();
 if (typeof module !== 'undefined') module.exports = Art;

@@ -45,14 +45,32 @@ const Sim = (() => {
     stew: { n: 'Stew', fed: 65, mood: 8, heal: 0.4, cost: 35, d: 'Also heals 40%' }
   };
   const POTION = 40, BAG = 12, MAXPOO = 8;
+  // The store. one = bought once and kept for good (cf = household comfort it adds).
+  const GOODS = {
+    soap: { g: 'clean', n: 'Fancy soap', cost: 25, d: 'Next bath keeps everyone clean for 8h' },
+    pants: { g: 'clean', n: 'Spare pants', cost: 15, d: 'Changed at once after an accident' },
+    robot: { g: 'clean', n: 'Sweeper robot', cost: 900, one: 1, d: 'Clears a poop every 40 min' },
+    ball: { g: 'toys', n: 'Bouncy ball', cost: 80, one: 1, cf: { mood: 0.1 }, d: 'Stays happier. Play catch!' },
+    music: { g: 'toys', n: 'Music box', cost: 350, one: 1, cf: { mood: 0.12 }, d: 'Stays happier. Have a dance!' },
+    telly: { g: 'toys', n: 'Telly', cost: 1500, one: 1, cf: { mood: 0.18 }, d: 'Stays much happier' },
+    bed: { g: 'home', n: 'Feather bed', cost: 500, one: 1, cf: { rest: 0.15 }, d: 'Sleeps 40% faster' },
+    fridge: { g: 'home', n: 'Fridge', cost: 1000, one: 1, cf: { fed: 0.18 }, d: 'Everyone gets hungry slower' },
+    flowers: { g: 'love', n: 'Flowers', cost: 40, d: 'Used on the next date: more love' }
+  };
+  const HOUSES = [{ n: 'Cosy nook', room: 3, cost: 0 }, { n: 'Cottage', room: 4, cost: 800 }, { n: 'Townhouse', room: 6, cost: 5000 }, { n: 'Manor', room: 8, cost: 20000 }];
+  const NAMES = { m: ['Biff', 'Gristle', 'Rascal', 'Turnip', 'Clonk', 'Bruno', 'Scuff', 'Tater', 'Mungo', 'Otis', 'Boris', 'Chip', 'Digby', 'Rufus', 'Wallop', 'Barnaby'], f: ['Mochi', 'Pudge', 'Nubbin', 'Dumpling', 'Pickle', 'Dot', 'Maple', 'Olive', 'Poppy', 'Tilly', 'Bramble', 'Fern', 'Hazel', 'Juno', 'Peaches', 'Mabel'] };
+  const FURS = 8, MARKS = 5, GROWN = 20;
+  // What makes each creature itself. The head of the house keeps these on the save itself; everyone else is one of these objects.
+  const P = ['pid', 'name', 'sex', 'born', 'life', 'lvl', 'xp', 'str', 'agi', 'vit', 'inh', 'gear', 'hp', 'hurt', 'heal', 'wound', 'form', 'slob', 'awake', 'gen', 'kc', 'fur', 'mark', 'pa', 'out', 'old', 'egg', 'crit'];
 
   const rnd = Math.random, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const pick = a => a[Math.floor(rnd() * a.length)];
   const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const fmt = n => n < 1000 ? '' + Math.round(n) : n < 1e4 ? (n / 1e3).toFixed(1) + 'K' : n < 1e6 ? Math.round(n / 1e3) + 'K' : (n / 1e6).toFixed(1) + 'M';
 
-  function create(name, now) {
-    return {
+  const lifespan = () => (9 + rnd() * 3) * 24 * H;
+  function create(name, now, sex) {
+    return migrate({
       v: 1, name, born: now, t: now, mode: 'egg', timer: 25,
       fed: 60, clean: 90, mood: 70, rest: 100, hp: 40, lvl: 1, xp: 0, str: 0, agi: 0, vit: 0,
       sick: false, hurt: 0, heal: 0, peril: 0, why: '', soiled: false, poops: [], pooT: 0.5 * H,
@@ -61,15 +79,43 @@ const Sim = (() => {
       zone: 0, at: -1, cur: 0, kills: {}, left: 0, fight: null, wantBoss: false,
       nerve: 1, auto: 0, lights: true, buff: 0, form: '', slob: 0, awake: 0,
       cuddle: 0, bandage: 0, trophies: [], replay: null, loot: null,
-      tot: { kills: 0, bosses: 0, fled: 0, downs: 0, coins: 0, items: 0, sold: 0 }, log: []
-    };
+      tot: { kills: 0, bosses: 0, fled: 0, downs: 0, coins: 0, items: 0, sold: 0 }, log: [], sex: sex || pick(['m', 'f'])
+    });
   }
+  // Fills in anything an older save lacks.
+  function migrate(s) {
+    const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0,
+      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, robT: 0, shop: null, era: 0, seen: 0, began: s.born };
+    for (const k in d) if (s[k] === undefined) s[k] = d[k];
+    return s;
+  }
+  const fullname = (s, sex) => { const used = [s, s.mate, ...s.kids, ...s.past.slice(-6).map(p => ({ name: p.n }))].filter(Boolean).map(p => p.name), f = NAMES[sex].filter(n => !used.includes(n)); return pick(f.length ? f : NAMES[sex]); };
+  function person(s, o) {
+    const sex = o.sex || pick(['m', 'f']);
+    return { pid: s.npid++, name: fullname(s, sex), sex, born: s.t, life: lifespan(), lvl: 1, xp: 0, str: 0, agi: 0, vit: 0, inh: 0, gear: { weapon: null, hat: null, armour: null, charm: null }, hp: 40, hurt: 0, heal: 0, wound: 0, form: '', slob: 0, awake: 0, gen: 1, kc: 0, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0, ...o };
+  }
+  const everyone = s => s.mate ? [s, s.mate, ...s.kids] : s.kids.length ? [s, ...s.kids] : [s];
+  const folks = s => everyone(s).filter(p => !p.egg);
+  const grown = p => p.lvl >= GROWN;
+  const elder = (s, p) => s.t - p.born > p.life * 800;
+  const byId = (s, id) => everyone(s).find(p => p.pid === id);
+  const mine = (s, p) => p.pa.includes(s.pid);
+  // Who goes out: the head, the mate and up to two youngsters who are big enough.
+  const party = s => { const ok = p => p.out && !p.egg && !p.hurt && p.lvl >= 5 && p.hp > stats(p, null, s).max * 0.5; return [s, ...(s.mate && ok(s.mate) ? [s.mate] : []), ...s.kids.filter(ok).slice(0, 2)]; };
   const note = (s, m) => { s.log.push({ t: s.t, m }); if (s.log.length > 60) s.log.shift(); };
 
   // ---- stats
-  const cf = (s, k) => { let v = 0; for (const sl of SLOTS) { const i = s.gear[sl]; if (i && i.cf[k]) v += i.cf[k]; } return Math.min(0.75, v); };
+  // Household comfort: all of the head's gear, a third of everyone else's, plus furniture and the house.
+  const gcf = (p, k) => { let v = 0; for (const sl of SLOTS) { const i = p.gear[sl]; if (i && i.cf[k]) v += i.cf[k]; } return v; };
+  function cf(s, k) {
+    let v = gcf(s, k); if (s.mate) v += gcf(s.mate, k) / 3; for (const p of s.kids) v += gcf(p, k) / 3;
+    for (const g in s.own) { const G = GOODS[g]; if (s.own[g] && G.cf && G.cf[k]) v += G.cf[k]; }
+    if (k === 'mood' || k === 'clean') v += s.house * 0.06;
+    return Math.min(0.75, v);
+  }
   const upm = i => Math.pow(1.13, i.up);
-  function stats(s, gear) {
+  function stats(s, gear, h) { // h: the household, when s is not its head
+    h = h || s;
     gear = gear || s.gear;
     let atk = 5, hp = 40, def = 2;
     const fx = { crit: 0.05, leech: 0, speed: 0, thorns: 0, burn: 0, multi: 0, dodge: 0.03 };
@@ -80,25 +126,25 @@ const Sim = (() => {
     }
     const L = 1 + 0.05 * (s.lvl - 1);
     atk *= L * (1 + 0.025 * s.str); hp *= L * (1 + 0.03 * s.vit); def *= L;
-    if (s.buff > s.t) atk *= 1.2;
-    if (s.mood >= 80) atk *= 1.15; else if (s.mood < 30) atk *= 0.8;
+    if (h.buff > h.t) atk *= 1.2;
+    if (h.mood >= 80) atk *= 1.15; else if (h.mood < 30) atk *= 0.8;
     fx.speed += 0.012 * s.agi; fx.dodge = Math.min(0.5, fx.dodge + 0.006 * s.agi); fx.crit = Math.min(0.8, fx.crit);
     return { atk, max: hp, def, ...fx };
   }
-  function power(s, gear) {
-    const p = stats(s, gear);
+  function power(s, gear, h) {
+    const p = stats(s, gear, h);
     const off = p.atk * (1 + p.speed) * (1 + p.crit) * (1 + p.multi) * (1 + p.burn * 0.8);
     const dfn = (p.max + p.def * 9) * (1 + p.leech * 3) * (1 + p.thorns * 0.25) / (1 - p.dodge);
     return Math.sqrt(off * dfn);
   }
   const comfort = i => { let c = 0; for (const k in i.cf) c += i.cf[k]; return Math.round(c * 100); };
-  const itemPower = (s, i) => power(s, { ...s.gear, [i.slot]: i }) - power(s, { ...s.gear, [i.slot]: null });
+  const itemPower = (s, i, h) => power(s, { ...s.gear, [i.slot]: i }, h) - power(s, { ...s.gear, [i.slot]: null }, h);
   const next = l => Math.round(16 * Math.pow(1.24, l - 1));
-  const stage = s => s.mode === 'egg' ? 'egg' : s.lvl < 5 ? 'baby' : s.lvl < 11 ? 'child' : s.lvl < 20 ? 'teen' : (s.form || 'brute');
+  const stage = s => s.mode === 'egg' || s.egg ? 'egg' : s.lvl < 5 ? 'baby' : s.lvl < 11 ? 'child' : s.lvl < 20 ? 'teen' : (s.form || 'brute');
 
   // ---- items
-  function makeItem(s, T, r) {
-    const slot = pick(SLOTS), k = Math.floor(rnd() * BASES[slot].length), m = Math.pow(G, T) * RMUL[r] * (0.9 + rnd() * 0.2);
+  function makeItem(s, T, r, sl) {
+    const slot = sl || pick(SLOTS), k = Math.floor(rnd() * BASES[slot].length), m = Math.pow(G, T) * RMUL[r] * (0.9 + rnd() * 0.2);
     const it = { id: s.nid++, slot, k, T, r, up: 0, n: pick(ADJ[r]) + ' ' + BASES[slot][k], fx: {}, cf: {} };
     base(it, m);
     const add = (o, keys, v) => { const c = keys.filter(x => !(x in o)); if (c.length) { const x = pick(c); o[x] = Math.round(v(x) * 100) / 100; } };
@@ -122,20 +168,20 @@ const Sim = (() => {
     s.tot.items++; s.loot = { t: s.t, r: it.r, slot: it.slot, n: it.n };
     if (it.r >= 2) note(s, `Found ${it.n} (${RAR[it.r]})`);
     ev && ev({ k: 'loot', it });
+    stash(s, it);
+  }
+  const better = (s, p, it) => { const old = p.gear[it.slot]; if (!old) return true; const a = itemPower(p, it, s), b = itemPower(p, old, s), d = comfort(it) - comfort(old); return s.auto === 1 ? d > 0 || (d === 0 && a > b) : a > b; };
+  // A find goes to whoever it helps, head first; what they take off is offered down the line, then the bag.
+  function stash(s, it) {
+    if (s.auto < 2) for (const p of folks(s)) if (better(s, p, it)) { const old = wear(s, p, it); return old && stash(s, old); }
     s.bag.push(it);
-    if (s.auto < 2) {
-      const old = s.gear[it.slot];
-      const better = !old || (s.auto === 0 ? itemPower(s, it) > itemPower(s, old) : comfort(it) > comfort(old) || (comfort(it) === comfort(old) && itemPower(s, it) > itemPower(s, old)));
-      if (better) equip(s, it.id);
-    }
     while (s.bag.length > BAG) sell(s, s.bag.reduce((a, b) => itemPower(s, b) < itemPower(s, a) ? b : a).id);
   }
-  function equip(s, id) {
+  function outfit(s) { if (s.auto < 2) for (const it of s.bag.splice(0)) stash(s, it); }
+  function wear(s, p, it) { const f = p.hp / stats(p, null, s).max, old = p.gear[it.slot]; p.gear[it.slot] = it; p.hp = Math.min(1, f) * stats(p, null, s).max; return old; }
+  function equip(s, id, p) {
     const i = s.bag.findIndex(x => x.id === id); if (i < 0) return;
-    const it = s.bag.splice(i, 1)[0], old = s.gear[it.slot];
-    const f = s.hp / stats(s).max;
-    s.gear[it.slot] = it; if (old) s.bag.push(old);
-    s.hp = Math.min(1, f) * stats(s).max;
+    const old = wear(s, p || s, s.bag.splice(i, 1)[0]); if (old) s.bag.push(old);
   }
   function sell(s, id) {
     const i = s.bag.findIndex(x => x.id === id); if (i < 0) return 0;
@@ -151,28 +197,31 @@ const Sim = (() => {
       max: 24 * m * (boss ? 9 : elite ? 2.2 : 1), atk: 5.2 * m * (boss ? 1.75 : elite ? 1.35 : 1), every: boss ? 1.9 : 1.6
     };
   }
-  function makeFight(s, e) {
-    const p = stats(s);
-    return { p: { ...p, hp: Math.min(s.hp, p.max), cd: 0.8 }, e: { ...e, hp: e.max, cd: 1.3, n8: 0, wind: 0 }, tick: 0, rng: Math.floor(rnd() * 1e9), rage: 0, cheers: [], cheerT: -9, burnT: 0, flee: e.boss ? 0 : NERVE[s.nerve].flee, end: '' };
+  function makeFight(s, e, full) {
+    const tm = party(s), pw = tm.length > 1 ? power(s) : 1, n = tm.slice(1).reduce((a, p) => a + Math.min(1, power(p, null, s) / pw), 0), mk = (p, i) => { const q = stats(p, null, s); return { ...q, hp: full ? q.max : Math.min(p.hp, q.max), cd: 0.8 + i * 0.35 }; };
+    e = { ...e, max: e.max * (1 + 0.5 * n), atk: e.atk * (1 + 0.25 * n) }; // foes bring more to a family fight
+    return { p: mk(s, 0), al: tm.slice(1).map((p, i) => ({ ...mk(p, i + 1), pid: p.pid, name: p.name, kid: !grown(p), look: look(p, s) })), e: { ...e, hp: e.max, cd: 1.3, n8: 0, wind: 0 }, tick: 0, rng: Math.floor(rnd() * 1e9), rage: 0, cheers: [], cheerT: -9, burnT: 0, bd: 0, flee: e.boss ? 0 : NERVE[s.nerve].flee, end: '' };
   }
   function stepFight(f, ev) {
     if (f.end) return;
-    f.tick++; const t = f.tick * STEP, p = f.p, e = f.e, R = mulberry(f.rng + f.tick * 7919);
+    f.tick++; const t = f.tick * STEP, e = f.e, R = mulberry(f.rng + f.tick * 7919), team = f.al && f.al.length ? [f.p, ...f.al] : [f.p];
     if (f.cheers.includes(f.tick)) { f.rage = Math.min(100, f.rage + 5); f.cheerT = t; }
     const hitE = (d, o) => { e.hp -= d; ev && ev({ k: 'hitE', d, ...o }); };
-    if (f.burnT > 0) { f.burnT -= STEP; if (f.tick % 5 === 0) hitE(p.atk * p.burn * 0.35, { burn: 1 }); }
-    p.cd -= STEP; e.cd -= STEP;
-    if (p.cd <= 0) {
+    if (f.burnT > 0) { f.burnT -= STEP; if (f.tick % 5 === 0) hitE((f.bd || f.p.atk * f.p.burn) * 0.35, { burn: 1 }); }
+    e.cd -= STEP;
+    team.forEach((p, who) => {
+      if (p.hp <= 0 || p.shy) return;
+      p.cd -= STEP; if (p.cd > 0) return;
       p.cd += 1.25 / (1 + p.speed);
       const sup = f.rage >= 100; if (sup) f.rage = 0;
       const n = R() < p.multi ? 2 : 1;
       for (let i = 0; i < n; i++) {
         const cr = R() < p.crit, d = p.atk * (0.85 + R() * 0.3) * (cr ? 2 : 1) * (sup ? 3 : 1);
-        hitE(d, { cr, sup, second: i }); p.hp = Math.min(p.max, p.hp + d * p.leech * 0.5);
+        hitE(d, { cr, sup, second: i, who }); p.hp = Math.min(p.max, p.hp + d * p.leech * 0.5);
       }
-      if (p.burn) f.burnT = 2.5;
-      if (!sup) f.rage = Math.min(100, f.rage + 6);
-    }
+      if (p.burn) { f.burnT = 2.5; f.bd = p.atk * p.burn; }
+      if (!sup) f.rage = Math.min(100, f.rage + (who ? 2 : 6));
+    });
     if (e.hp > 0) {
       let slam = false, strike = false;
       if (e.wind > 0) { e.wind -= STEP; if (e.wind <= 0) { slam = strike = true; e.cd = e.every; } }
@@ -182,24 +231,28 @@ const Sim = (() => {
         else { strike = true; e.cd += e.every; }
       }
       if (strike) {
+        const up = team.filter(p => p.hp > 0 && !p.shy && !p.kid), p = up.length > 1 ? up[Math.floor(R() * up.length)] : up[0], who = team.indexOf(p);
         const dodge = p.dodge + (slam && t - f.cheerT < 1.2 ? 0.45 : 0);
-        if (R() < dodge) ev && ev({ k: 'dodge', slam });
+        if (R() < dodge) ev && ev({ k: 'dodge', slam, who });
         else {
-          const a = e.atk * (0.85 + R() * 0.3) * (slam ? 2.4 : 1) * (t > 45 ? 1 + (t - 45) * 0.08 : 1), d = a * a / (a + p.def);
-          p.hp -= d; f.rage = Math.min(100, f.rage + 8); ev && ev({ k: 'hitP', d, slam });
+          const a = e.atk * (0.85 + R() * 0.3) * (slam ? 2.4 : 1) * (t > 45 ? 1 + (t - 45) * 0.08 : 1); let d = a * a / (a + p.def);
+          if (who && !slam) d = Math.min(d, p.max * 0.35);
+          p.hp = Math.max(0, p.hp - d); f.rage = Math.min(100, f.rage + 8); ev && ev({ k: 'hitP', d, slam, who, ko: p.hp <= 0 });
+          if (who && p.hp > 0 && p.hp < p.max * 0.36) p.shy = true; // a weakened relative steps back; only a boss slam can floor one. Children are shielded.
           if (p.thorns) hitE(d * p.thorns, { thorn: 1 });
         }
       }
     }
+    const down = team.every(p => p.hp <= 0 || p.shy || p.kid);
     if (e.hp <= 0) f.end = 'win';
-    else if (p.hp <= 0) { p.hp = 0; f.end = 'down'; }
-    else if (p.hp / p.max < f.flee && e.hp / e.max > 0.12) f.end = 'flee';
+    else if (down) f.end = 'down';
+    else if (e.hp / e.max > 0.12 && !e.boss && f.p.hp / f.p.max < f.flee) f.end = 'flee'; // the family carries a fallen leader home
   }
   const cheer = f => { if (f.end || f.tick - (f.cheers[f.cheers.length - 1] || -9) < 3) return false; f.cheers.push(f.tick + 1); return true; };
   function odds(s, T, boss, full) {
-    let w = 0; const n = 14, hp = s.hp; if (full) s.hp = stats(s).max;
-    for (let i = 0; i < n; i++) { const f = makeFight(s, enemy(T, boss)); while (!f.end) stepFight(f); if (f.end === 'win') w++; }
-    s.hp = hp; return w / n;
+    let w = 0; const n = 14;
+    for (let i = 0; i < n; i++) { const f = makeFight(s, enemy(T, boss), full); while (!f.end) stepFight(f); if (f.end === 'win') w++; }
+    return w / n;
   }
 
   const need = T => 30 + 130 * T;
@@ -212,6 +265,7 @@ const Sim = (() => {
     if (s.clean < 8) return 'feels too grubby'; if (s.mood < 10) return 'is too sad'; return '';
   }
   function sendOut(s, boss) {
+    if (!boss && s.crush && s.t >= s.dateT) return goDate(s);
     if (boss) { s.cur = s.zone; s.wantBoss = true; s.left = 1; }
     else {
       s.wantBoss = false; s.left = 6;
@@ -222,20 +276,70 @@ const Sim = (() => {
     s.mode = 'walk'; s.timer = 4;
   }
   function goHome(s) { s.mode = 'back'; s.timer = 3; s.fight = null; s.snap = null; s.wantBoss = false; }
-  const out = s => ['walk', 'fight', 'won', 'back'].includes(s.mode);
+  const out = s => ['walk', 'fight', 'won', 'back', 'meet', 'date'].includes(s.mode);
 
-  function xp(s, n, ev) {
-    s.xp += n;
-    while (s.xp >= next(s.lvl)) {
-      s.xp -= next(s.lvl); const a = stage(s), f = s.hp / stats(s).max; s.lvl++;
-      if (s.lvl === 20) s.form = s.slob / Math.max(1, s.awake) > 0.3 ? 'grub' : s.agi > s.str && s.agi >= s.vit ? 'dasher' : s.vit > s.str ? 'bulwark' : 'brute';
-      s.hp = Math.max(f, 0.8) * stats(s).max;
-      const b = stage(s); ev && ev({ k: 'level', evo: a !== b });
-      if (a !== b) note(s, `${s.name} evolved! (level ${s.lvl})`); else if (s.lvl % 5 === 0) note(s, `Reached level ${s.lvl}`);
+  // Youngsters can only grow as fast as their age allows.
+  const capOf = (s, p) => { if (p === s || p === s.mate) return 999; const h = (s.t - p.born) / 3600000; return h < 6 ? 4 : h < 18 ? 10 : h < 36 ? 19 : 999; };
+  function xp(s, n, ev, p) {
+    p = p || s; p.xp += n;
+    while (p.xp >= next(p.lvl)) {
+      if (p.lvl >= capOf(s, p)) { p.xp = next(p.lvl) - 1; return; }
+      p.xp -= next(p.lvl); const a = stage(p), f = p.hp / stats(p, null, s).max; p.lvl++;
+      if (p.lvl === GROWN) p.form = p.slob / Math.max(1, p.awake) > 0.3 ? 'grub' : p.agi > p.str && p.agi >= p.vit ? 'dasher' : p.vit > p.str ? 'bulwark' : 'brute';
+      p.hp = Math.max(f, 0.8) * stats(p, null, s).max;
+      const b = stage(p); ev && ev({ k: 'level', evo: a !== b, p });
+      if (a !== b) note(s, `${p.name} ${p.lvl === GROWN ? 'is all grown up' : 'evolved'}! (level ${p.lvl})`); else if (p === s && p.lvl % 5 === 0) note(s, `${p.name} reached level ${p.lvl}`);
     }
   }
+
+  // ---- love and family
+  const future = s => s.kids.some(k => k.egg || !elder(s, k)); // somebody young is left to carry on
+  const canMeet = s => grown(s) && !s.mate && !s.crush && (!elder(s, s) || !future(s));
+  const canEgg = s => s.mate && (!elder(s, s) && !elder(s, s.mate) || !future(s));
+  const room = s => HOUSES[s.house].room - everyone(s).length;
+  const furOf = (a, b, k, n) => rnd() < 0.12 ? Math.floor(rnd() * n) : pick([a, b])[k];
+  function newcomer(s) {
+    const T = Math.max(0, s.zone - 2), lvl = Math.max(GROWN, s.lvl - Math.floor(rnd() * 4)), g = {}; for (const sl of SLOTS) g[sl] = makeItem(s, T, rnd() < 0.4 ? 1 : 0, sl);
+    const p = person(s, { sex: s.sex === 'm' ? 'f' : 'm', lvl, gear: g, gen: s.gen, form: pick(['brute', 'dasher', 'bulwark']), born: s.t - rnd() * 24 * H * 1000 });
+    const c = Math.floor(trainCap(p) / 3 * 0.6); p.str = p.agi = p.vit = c; p.hp = stats(p, null, s).max; return p;
+  }
+  function goDate(s) { s.mode = 'date'; s.timer = 120; s.dateT = s.t + 75 * 60000; s.fight = null; s.wantBoss = false; s.gift = s.own.flowers > 0; if (s.gift) s.own.flowers--; }
+  function endDate(s, ev) {
+    const c = s.crush, g = 14 + rnd() * 8 + (s.mood > 70 ? 6 : 0) + (s.gift ? 14 : 0); c.love = Math.min(100, c.love + g); c.n++; s.mood = Math.min(100, s.mood + 20);
+    ev && ev({ k: 'dated', love: c.love });
+    if (c.love >= 100) {
+      s.mate = c.p; s.crush = null; s.eggT = 4 * H; note(s, `${s.mate.name} moved in with ${s.name}!`); makeRoom(s); outfit(s); ev && ev({ k: 'mate', p: s.mate });
+    } else if (c.n === 1) note(s, `${s.name} had a first date with ${c.p.name}`);
+    goHome(s);
+  }
+  function leave(s, p) { // a grown child or sibling sets up on their own
+    const v = Math.round(40 * Math.pow(1.35, s.zone)); s.kids = s.kids.filter(k => k !== p); s.coins += v; note(s, `${p.name} moved out and left you $${fmt(v)}`);
+    for (const sl of SLOTS) if (p.gear[sl]) stash(s, p.gear[sl]); return v;
+  }
+  function makeRoom(s) { if (s.kids.some(k => mine(s, k))) return; while (room(s) < 1) { const k = s.kids.filter(k => !k.egg && grown(k)).sort((a, b) => a.born - b.born)[0]; if (!k) return; leave(s, k); } }
+  // With an egg due and no space, the oldest child past half its life moves out. Never the chosen heir.
+  function flyNest(s) { const k = s.kids.filter(k => !k.egg && grown(k) && k.pid !== s.heir && s.t - k.born > k.life * 500).sort((a, b) => a.born - b.born)[0]; if (k) leave(s, k); }
+  function layEgg(s, ev) {
+    const a = s, b = s.mate, av = k => Math.round((a[k] + b[k]) * 0.2), o = { str: av('str'), agi: av('agi'), vit: av('vit') };
+    const k = person(s, { ...o, inh: o.str + o.agi + o.vit, egg: s.t + H * 1000, gen: Math.max(a.gen, b.gen) + 1, fur: furOf(a, b, 'fur', FURS), mark: furOf(a, b, 'mark', MARKS), pa: [a.pid, b.pid] });
+    s.kids.push(k); s.eggT = 12 * H; note(s, `${s.name} and ${b.name} have an egg!`); ev && ev({ k: 'egg' });
+  }
+  const CRIT = 3; // rounds of nursing a critical pet needs before it can start to recover
+  const needsNurse = s => folks(s).some(p => p.hurt === 1 && (!p.crit || p.crit === CRIT || s.t >= s.bandage));
+  const heirOf = s => s.mate || s.kids.find(k => k.pid === s.heir && !k.egg) || s.kids.filter(k => !k.egg && grown(k)).sort((a, b) => b.born - a.born)[0] || s.kids.filter(k => !k.egg).sort((a, b) => a.born - b.born)[0] || s.kids[0]; // youngest grown child, else the biggest little one
+  // Returns true if the fall was fatal. A deadly blow (grown-ups only) is a coin toss: die, or escape in critical condition.
+  // The last of the line always escapes.
+  function knock(s, p, e) {
+    s.tot.downs++; const kid = s.kids.includes(p) && !grown(p); p.hp = 0;
+    if (!kid && rnd() < (elder(s, p) ? 0.12 : 0.03)) {
+      if (folks(s).length > 1 && rnd() < 0.5) return true;
+      p.hurt = 1; p.heal = 0; p.wound = 0; p.crit = CRIT; note(s, `${p.name} barely escaped ${e.n}. Critical! Needs lots of nursing`); return false;
+    }
+    p.hurt = kid ? 2 : 1; p.heal = kid ? 1500 : 0; p.wound = 0; note(s, kid ? `${p.name} got knocked about by ${e.n}` : `${p.name} was badly hurt by ${e.n}. Needs nursing!`); return false;
+  }
   function endFight(s, ev) {
-    const f = s.fight, e = f.e; s.hp = Math.max(0, f.p.hp);
+    const f = s.fight, e = f.e, team = [s], fell = []; s.hp = Math.max(0, f.p.hp); if (s.hp <= 0) fell.push(s);
+    for (const a of f.al || []) { const p = byId(s, a.pid); if (!p) continue; team.push(p); p.hp = Math.max(0, a.hp); if (p.hp <= 0) fell.push(p); }
     if (e.boss && s.snap) { s.replay = { ...s.snap, cheers: f.cheers, end: f.end, t: s.t }; s.snap = null; }
     s.rest = Math.max(0, s.rest - 0.35); s.clean = Math.max(0, s.clean - 0.12);
     ev && ev({ k: 'end', r: f.end, boss: e.boss });
@@ -243,7 +347,8 @@ const Sim = (() => {
       const L = NERVE[s.nerve].loot;
       s.tot.kills++; s.mood = Math.min(100, s.mood + (e.boss ? 25 : 0.25)); s.kills[e.T] = (s.kills[e.T] || 0) + 1;
       const c = Math.round((1 + rnd() * 2) * (1 + e.T * 0.6) * (e.boss ? 25 : e.elite ? 4 : 1)); s.coins += c; s.tot.coins += c;
-      xp(s, 4 * Math.pow(1.45, e.T) * (e.boss ? 15 : e.elite ? 3 : 1), ev);
+      const gx = 4 * Math.pow(1.45, e.T) * (e.boss ? 15 : e.elite ? 3 : 1);
+      for (const p of folks(s)) { const with_ = team.includes(p); if (with_) p.kc++; xp(s, with_ ? gx : gx * 0.4, ev, p); }
       if (e.boss) {
         s.tot.bosses++; s.trophies.push(e.T); note(s, `Beat ${e.n}!`);
         gain(s, rnd() < 0.5 ? relic(s, e.T) : makeItem(s, e.T, 2 + (rnd() < 0.35)), ev); s.potions++;
@@ -254,49 +359,72 @@ const Sim = (() => {
       s.mode = 'won'; s.timer = e.boss ? 6 : 2;
     } else if (f.end === 'flee') { s.tot.fled++; s.mood = Math.max(0, s.mood - 1); goHome(s); }
     else {
-      s.tot.downs++; s.hurt = 1; s.heal = 0; s.mood = Math.max(0, s.mood - 20); note(s, `Badly hurt by ${e.n}. Needs nursing!`);
+      s.mood = Math.max(0, s.mood - 20);
       if (e.boss) s.kills[e.T] = Math.floor(need(e.T) * 0.6);
       goHome(s);
     }
     s.fight = null;
+    const lost = fell.filter(p => knock(s, p, e)); if (fell.length && s.mode !== 'back') goHome(s);
+    for (const p of lost) if (folks(s).length > 1) dieP(s, p, 'battle', ev); else { p.hurt = 1; p.heal = 0; p.crit = CRIT; }
   }
 
   // ---- the world
   function step(s, dt, busy, ev) {
     s.t += dt * 1000;
     if (s.mode === 'dead') return;
-    if (s.mode === 'egg') { s.timer -= dt; if (s.timer <= 0) { s.mode = 'home'; s.timer = 40; s.hp = stats(s).max; note(s, `${s.name} hatched`); ev && ev({ k: 'hatch' }); } return; }
-    const away = out(s), asleep = s.mode === 'sleep', h = dt / H, slow = asleep ? 0.4 : 1;
-    s.fed = Math.max(0, s.fed - h * 11 * slow * (away ? 1.15 : 1) * (1 - cf(s, 'fed')));
-    s.clean = Math.max(0, s.clean - h * (9 * slow + s.poops.length * 1.5) * (s.soiled ? 2.5 : 1) * (1 - cf(s, 'clean')));
+    if (s.kids.length) for (const k of s.kids) if (k.egg && s.t >= k.egg) hatch(s, k, ev);
+    if (s.mode === 'egg') { s.timer -= dt; if (s.timer <= 0) { s.mode = 'home'; s.timer = 40; s.born = s.t; s.hp = stats(s).max; note(s, `${s.name} hatched`); outfit(s); ev && ev({ k: 'hatch' }); } return; }
+    const away = out(s), asleep = s.mode === 'sleep', h = dt / H, slow = asleep ? 0.4 : 1, all = everyone(s), n = all.length - 1;
+    if (s.mode !== 'fight') {
+      for (const p of all) if (!p.egg) {
+        if (!p.old && elder(s, p)) { p.old = true; note(s, `${p.name} is getting old`); ev && ev({ k: 'old', p }); }
+        if (s.t - p.born > p.life * 1000) { dieP(s, p, 'old age', ev); return; }
+      }
+      const e = s.tot.bosses, want = s.gen > 1 || e >= 14 ? 4 : s.kids.length || e >= 10 ? 3 : s.mate || e >= 7 ? 2 : e ? 1 : 0;
+      if (s.era < want) { s.era++; note(s, ERA[s.era].log); }
+      if (s.mate && s.eggT > 0) { if (s.fed > 20 && s.mood > 30 && canEgg(s)) s.eggT -= dt; if (s.eggT <= 0) { if (room(s) < 1) flyNest(s); if (room(s) > 0) layEgg(s, ev); else s.eggT = 600; } }
+    }
+    s.fed = Math.max(0, s.fed - h * 11 * slow * (away ? 1.15 : 1) * (1 + 0.08 * n) * (1 - cf(s, 'fed')));
+    s.clean = Math.max(0, s.clean - h * (9 * slow + s.poops.length * 1.5) * (s.soiled ? 2.5 : 1) * (s.fresh > s.t ? 0.4 : 1) * (1 - cf(s, 'clean')));
     s.mood = Math.max(0, s.mood - h * (8 * slow + (s.fed <= 0) * 8 + (s.clean < 20) * 5 + s.sick * 5) * (1 - cf(s, 'mood')));
-    if (asleep) s.rest = Math.min(100, s.rest + h * (s.lights ? 45 : 70)); else s.rest = Math.max(0, s.rest - h * (away ? 9 : 6) * (1 - cf(s, 'rest')));
-    if (!asleep) { s.awake += dt; if (Math.min(s.fed, s.clean, s.mood) < 15) s.slob += dt; }
+    if (asleep) s.rest = Math.min(100, s.rest + h * (s.lights ? 45 : 70) * (s.own.bed ? 1.4 : 1)); else s.rest = Math.max(0, s.rest - h * (away ? 9 : 6) * (1 - cf(s, 'rest')));
+    if (!asleep) { const bad = Math.min(s.fed, s.clean, s.mood) < 15; for (const p of all) { p.awake += dt; if (bad) p.slob += dt; } }
+    if (s.own.robot && s.poops.length) { s.robT += dt; if (s.robT > 2400) { s.robT = 0; s.poops.shift(); ev && ev({ k: 'robot' }); } }
     // nature calls
-    s.pooT -= dt * slow * (s.fed > 0 ? 1 : 0.3) * (1 - cf(s, 'tidy'));
+    s.pooT -= dt * slow * (1 + 0.2 * n) * (s.fed > 0 ? 1 : 0.3) * (1 - cf(s, 'tidy'));
     if (s.pooT <= 0) {
       s.pooT = (1.6 + rnd() * 1.4) * H;
       if (s.mode === 'home' && s.poops.length < MAXPOO) { s.poops.push(4 + Math.floor(rnd() * 48)); ev && ev({ k: 'poo' }); }
+      else if (s.own.pants > 0) { s.own.pants--; ev && ev({ k: 'pants' }); }
       else s.soiled = true;
     }
     if (!s.sick && rnd() < h * (s.poops.length * 0.012 + (s.clean < 15 ? 0.09 : 0) + (s.soiled ? 0.02 : 0))) { s.sick = true; note(s, `${s.name} fell ill`); ev && ev({ k: 'sick' }); }
     // danger of dying: starving 20h, untreated injury 16h, sickness 24h
     let d = 0, w = '', m = 1 - cf(s, 'mend') * 0.5;
     if (s.sick) { d += 100 / 24; w = 'illness'; } if (s.fed <= 0) { d += 100 / 20; w = 'hunger'; } if (s.hurt === 1) { d += 100 / 16; w = 'its wounds'; }
-    if (d) { s.peril += Math.min(d, 100 / 13) * m * h; s.why = w; if (s.peril >= 100) return die(s, ev); } else s.peril = Math.max(0, s.peril - h * 20);
+    if (d) { s.peril += Math.min(d, 100 / 13) * m * h; s.why = w; if (s.peril >= 100) return dieP(s, s, w, ev); } else s.peril = Math.max(0, s.peril - h * 20);
     // healing
     const max = stats(s).max, mend = 1 + cf(s, 'mend');
     if (s.hurt === 2 && !away) { s.heal -= dt * mend; if (s.heal <= 0) { s.hurt = 0; note(s, `${s.name} is back on its feet`); ev && ev({ k: 'well' }); } }
     if (!away && s.hurt !== 1 && !s.sick && s.fed > 0) s.hp = Math.min(max, s.hp + max * dt / (s.hurt ? 2400 : s.lvl < 5 ? 100 : 330) * mend);
     if (s.hp > max) s.hp = max;
+    if (n) for (const p of all) if (p !== s && !p.egg) {
+      if (p.hurt === 1) { p.wound += 100 / 16 * m * h; if (p.wound >= 100) { dieP(s, p, 'wounds', ev); return; } }
+      if (away && (p.hurt !== 2)) continue;
+      if (p.hurt === 2) { p.heal -= dt * mend; if (p.heal <= 0) { p.hurt = 0; p.wound = 0; note(s, `${p.name} is back on form`); } }
+      if (p.hurt !== 1 && s.fed > 0) { const q = stats(p, null, s).max; if (p.hp < q) p.hp = Math.min(q, p.hp + q * dt / (p.hurt ? 2400 : 330) * mend); else p.hp = q; }
+    }
 
     if (s.mode === 'fight') { stepFight(s.fight, ev); if (s.fight.end) endFight(s, ev); return; }
     s.timer -= dt; if (s.timer > 0 && !asleep) return;
     if (asleep) { if (s.rest >= 99.5) { s.mode = 'home'; s.timer = 20; s.lights = true; ev && ev({ k: 'wake' }); } }
+    else if (s.mode === 'meet') { const p = s.meet; s.meet = null; s.crush = { p, love: 10, n: 0 }; s.dateT = s.t + 15 * 60000; note(s, `${s.name} met ${p.name}. Sparks flew!`); ev && ev({ k: 'crush', p }); goHome(s); }
+    else if (s.mode === 'date') endDate(s, ev);
     else if (s.mode === 'walk') {
+      if (!s.wantBoss && canMeet(s) && rnd() < 0.05) { s.meet = newcomer(s); s.mode = 'meet'; s.timer = 12; ev && ev({ k: 'spark', p: s.meet }); return; }
       const boss = s.wantBoss, e = enemy(s.cur, boss, !boss && rnd() < 0.08);
       s.fight = makeFight(s, e); s.mode = 'fight'; s.left--;
-      if (boss) s.snap = { f: JSON.parse(JSON.stringify(s.fight)), look: look(s) };
+      if (boss) s.snap = { f: JSON.parse(JSON.stringify(s.fight)), look: look(s, s) };
       ev && ev({ k: 'meet', boss });
     } else if (s.mode === 'won') {
       if (s.left > 0 && !unfit(s) && s.hp / max > NERVE[s.nerve].flee + 0.15) { s.mode = 'walk'; s.timer = 4; } else goHome(s);
@@ -307,8 +435,30 @@ const Sim = (() => {
       if (!unfit(s) && s.hp / max > 0.85) sendOut(s); else s.timer = 5;
     }
   }
-  const look = s => ({ stage: stage(s), weapon: s.gear.weapon && s.gear.weapon.k, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
-  function die(s, ev) { s.mode = 'dead'; s.fight = null; s.died = s.t; note(s, `${s.name} died of ${s.why}`); ev && ev({ k: 'dead' }); }
+  const look = (s, h) => ({ stage: stage(s), sex: s.sex, fur: s.fur, mark: s.mark, old: elder(h || s, s), weapon: s.gear.weapon && s.gear.weapon.k, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
+  const how = w => (w === 'battle' ? 'in ' : 'of ') + w;
+  function hatch(s, k, ev) { k.egg = 0; k.born = s.t; k.hp = stats(k, null, s).max; note(s, `${k.name} hatched. It's a ${k.sex === 'm' ? 'boy' : 'girl'}!`); outfit(s); ev && ev({ k: 'born', p: k }); }
+  function promote(s, p) {
+    if (s.mate === p) s.mate = null; else s.kids = s.kids.filter(k => k !== p);
+    for (const k of P) s[k] = p[k];
+    s.heir = 0; s.crush = null; s.meet = null; s.fight = null; s.snap = null; s.wantBoss = false; s.dateT = s.t + 6 * H * 1000;
+    if (s.egg) { s.mode = 'egg'; s.timer = 60; s.egg = 0; } else { s.mode = 'home'; s.timer = 90; }
+  }
+  // Somebody dies. If it was the head of the house, the next in line takes over and keeps everything.
+  function dieP(s, p, why, ev) {
+    s.past.push({ n: p.name, sex: p.sex, l: p.lvl, h: Math.round((s.t - p.born) / 3600000), w: why, k: p.kc, gen: p.gen });
+    if (s.past.length > 60) { s.past.shift(); s.gv = Math.max(0, (s.gv || 0) - 1); }
+    note(s, `${p.name} died ${how(why)}`); s.why = why;
+    const was = { name: p.name, why }, gear = SLOTS.map(k => p.gear[k]).filter(Boolean), head = p === s;
+    if (!head) { if (s.mate === p) { s.mate = null; s.eggT = 0; s.dateT = s.t + 6 * H * 1000; } else s.kids = s.kids.filter(k => k !== p); }
+    else {
+      const to = heirOf(s); if (!to) { s.mode = 'dead'; s.fight = null; s.died = s.t; ev && ev({ k: 'dead' }); return; }
+      promote(s, to); note(s, `${s.name} now leads the family`);
+      if (why !== 'old age' && why !== 'battle') { s.peril = 0; s.sick = false; s.fed = Math.max(s.fed, 40); s.clean = Math.max(s.clean, 30); } // the neighbours help out
+    }
+    for (const i of gear) stash(s, i);
+    s.mood = Math.min(s.mood, 45); ev && ev({ k: 'pass', was, head });
+  }
   function advance(s, now, busy, ev) {
     if (now < s.t) { if (s.t - now > 5000) s.t = now; return; }   // clock moved backwards
     const big = now - s.t > 60000; let guard = 4e6;
@@ -327,27 +477,51 @@ const Sim = (() => {
     if (f.cost) { if (s.larder[k] > 0) s.larder[k]--; else if (s.coins >= f.cost) s.coins -= f.cost; else return 'poor'; }
     s.fed = Math.min(100, s.fed + f.fed); s.mood = clamp(s.mood + f.mood, 0, 100);
     if (f.buff) s.buff = s.t + H * 1000;
-    if (f.heal && s.hurt !== 1) s.hp = Math.min(stats(s).max, s.hp + stats(s).max * f.heal);
-    if (s.hurt === 2) s.heal -= 400;
+    for (const p of folks(s)) { if (f.heal && p.hurt !== 1) { const m = stats(p, null, s).max; p.hp = Math.min(m, p.hp + m * f.heal); } if (p.hurt === 2) p.heal -= 400; }
     return '';
   }
+  // Nursing treats the whole family at once.
   function bandage(s) {
-    const mx = stats(s).max;
-    if (s.hurt === 1) { s.hurt = 2; s.heal = 1500; s.peril = Math.max(0, s.peril - 50); s.hp = Math.max(s.hp, mx * 0.2); }
-    else { s.hp = Math.min(mx, s.hp + mx * 0.35); if (s.hurt === 2) s.heal -= 300; }
+    for (const p of folks(s)) {
+      const mx = stats(p, null, s).max;
+      if (p.hurt === 1) {
+        const was = p.crit; if (p.crit) p.crit--; p.wound = Math.max(0, p.wound - 60); if (p === s) s.peril = Math.max(0, s.peril - 50);
+        if (!p.crit) { p.hurt = 2; p.heal = was ? 3600 : 1500; p.wound = 0; p.hp = Math.max(p.hp, mx * 0.2); }
+      }
+      else { p.hp = Math.min(mx, p.hp + mx * 0.35); if (p.hurt === 2) p.heal -= 300; }
+    }
     s.bandage = s.t + 600000; s.mood = Math.min(100, s.mood + 3);
   }
   function medicine(s) {
     if (s.potions > 0) s.potions--; else if (s.coins >= POTION) s.coins -= POTION; else return 'poor';
-    s.sick = false; if (s.hurt) { s.hurt = 2; s.heal = Math.min(s.heal || 1500, 1500) - 1000; }
-    s.peril = Math.max(0, s.peril - 40); s.hp = Math.min(stats(s).max, s.hp + stats(s).max * 0.4); s.mood = Math.max(0, s.mood - 3); return '';
+    s.sick = false; s.peril = Math.max(0, s.peril - 40); s.mood = Math.max(0, s.mood - 3);
+    for (const p of folks(s)) { const m = stats(p, null, s).max; if (p.crit > 1) { p.crit--; p.wound = 0; continue; } if (p.hurt) { p.heal = Math.min(p.heal || 1500, 1500) - 1000; p.hurt = 2; p.wound = 0; p.crit = 0; } p.hp = Math.min(m, p.hp + m * 0.4); }
+    return '';
   }
-  const trainCap = s => 3 + s.lvl * 2;
+  function bathe(s) { s.clean = 100; s.soiled = false; s.mood = Math.min(100, s.mood + 8); if (s.own.soap > 0) { s.own.soap--; s.fresh = s.t + 8 * H * 1000; return true; } return false; }
+
+  // ---- the store
+  function buy(s, k, n) {
+    const f = FOOD[k], g = GOODS[k], cost = f ? f.cost : k === 'potion' ? POTION : g.cost;
+    if (g && g.one && s.own[k]) return 'owned'; if (s.coins < cost) return 'poor';
+    s.coins -= cost; if (f) s.larder[k]++; else if (k === 'potion') s.potions++; else s.own[k] = (s.own[k] || 0) + 1; return '';
+  }
+  function buyHouse(s) { const h = HOUSES[s.house + 1]; if (!h) return 'owned'; if (s.coins < h.cost) return 'poor'; s.coins -= h.cost; s.house++; s.mood = 100; note(s, `Moved into a ${h.n.toLowerCase()}!`); return ''; }
+  const price = i => sellVal(i) * 8;
+  function rack(s) { // four pieces of gear, new every 4 hours
+    if (!s.shop || s.t >= s.shop.t) s.shop = { t: s.t + 4 * H * 1000, items: SLOTS.map(sl => { const x = rnd(); return makeItem(s, s.zone, x < 0.08 ? 3 : x < 0.35 ? 2 : 1, sl); }) };
+    return s.shop.items;
+  }
+  function buyGear(s, id) { const r = rack(s), i = r.findIndex(x => x.id === id); if (i < 0) return 'gone'; const c = price(r[i]); if (s.coins < c) return 'poor'; s.coins -= c; stash(s, r.splice(i, 1)[0]); return ''; }
+  // What the screen has learned to show, and what taught it.
+  const ERA = [{ n: 'Grey screen' }, { n: 'First colours', how: 'beating a boss', log: 'The world has a hint of colour!' }, { n: 'Full colour', how: 'finding love', log: 'Love filled the world with colour!' }, { n: 'Fine detail', how: 'having a child', log: 'Everything looks sharper with a little one around!' }, { n: 'Golden age', how: 'a new generation leading', log: 'A golden age begins!' }];
+  const trainCap = s => 3 + s.lvl * 2 + (s.inh || 0);
   function train(s, stat, score) { // score 0..1
     s.mood = Math.min(100, s.mood + 8 + 17 * score); s.rest = Math.max(0, s.rest - 4);
-    const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(s) - (s.str + s.agi + s.vit)));
-    s[stat] += g; return g;
+    let best = 0;
+    for (const p of folks(s)) { const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(p) - (p.str + p.agi + p.vit))); p[stat] += g; best = Math.max(best, g); }
+    return best;
   }
-  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp };
+  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

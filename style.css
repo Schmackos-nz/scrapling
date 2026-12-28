@@ -17,7 +17,13 @@ body{background:var(--shell);font-family:ui-rounded,"Arial Rounded MT Bold","Hir
 dialog{margin:auto;border:0;border-radius:22px;padding:22px;background:var(--key);color:var(--ink);width:min(300px,88vw);box-shadow:0 0 0 6px var(--deep)}
 dialog::backdrop{background:#0008}
 dialog label{display:block;font-weight:800;font-size:19px;margin-bottom:12px}
-dialog input{width:100%;font-family:inherit;font-weight:700;font-size:20px;user-select:text;-webkit-user-select:text;padding:12px;border:3px solid var(--deep);border-radius:12px;background:#fff;color:var(--ink)}
+#nmSex{border:0;padding:0;display:flex;gap:10px;margin-top:12px}
+#nmSex[hidden]{display:none}
+#nmSex legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+dialog #nmSex label{flex:1;margin:0;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;background:#fff;border-radius:12px;font-size:16px;cursor:pointer}
+dialog #nmSex label:has(:checked){box-shadow:inset 0 0 0 3px var(--deep)}
+dialog #nmSex input{width:18px;height:18px;accent-color:var(--deep)}
+dialog #nm{width:100%;font-family:inherit;font-weight:700;font-size:20px;user-select:text;-webkit-user-select:text;padding:12px;border:3px solid var(--deep);border-radius:12px;background:#fff;color:var(--ink)}
 dialog div{display:flex;gap:10px;margin-top:14px}
 dialog button{flex:1;min-height:48px;border:0;border-radius:12px;font-family:inherit;font-weight:800;font-size:16px;background:#fff;color:var(--ink);cursor:pointer}
 dialog #nmOk{background:var(--deep);color:#fff}
@@ -26,3 +32,8 @@ dialog #nmOk{background:var(--deep);color:#fff}
   body{background:var(--page);display:grid;place-items:center}
   #shell{height:min(97dvh,880px);aspect-ratio:.8;padding:30px 20px 24px;border-radius:48% 48% 46% 46%/38% 38% 36% 36%;justify-content:center;gap:20px}
 }
+/* The case dresses up as the screen learns more. */
+body[data-era="2"] #shell,body[data-era="3"] #shell,body[data-era="4"] #shell{background:linear-gradient(160deg,var(--hi),var(--shell) 38%,var(--shell) 62%,var(--deep))}
+body[data-era="3"] #keys button,body[data-era="4"] #keys button{background:radial-gradient(circle at 35% 28%,#fff,var(--key) 45%,var(--keyd))}
+body[data-era="4"] #bezel{box-shadow:0 0 0 3px #ffe48a,0 0 0 7px #c98d14,0 7px 0 7px var(--deep)}
+body[data-era="4"] #logo{color:#ffe48a;text-shadow:0 1px 0 #a86f08,0 3px 0 var(--deep)}
