@@ -85,7 +85,7 @@ const Sim = (() => {
   // Fills in anything an older save lacks.
   function migrate(s) {
     const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0,
-      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, robT: 0, dream: 0, shop: null, era: 0, seen: 0, began: s.born };
+      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, began: s.born };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
     return s;
   }
@@ -388,7 +388,7 @@ const Sim = (() => {
     s.clean = Math.max(0, s.clean - h * (9 * slow + s.poops.length * 1.5) * (s.soiled ? 2.5 : 1) * (s.fresh > s.t ? 0.4 : 1) * (1 - cf(s, 'clean')));
     s.mood = Math.max(0, s.mood - h * (8 * slow + (s.fed <= 0) * 8 + (s.clean < 20) * 5 + s.sick * 5) * (1 - cf(s, 'mood')));
     if (asleep) s.rest = Math.min(100, s.rest + h * (s.lights ? 45 : 70) * (s.own.bed ? 1.4 : 1) * dreamX(s)); else s.rest = Math.max(0, s.rest - h * (away ? 9 : 6) * (1 - cf(s, 'rest')));
-    s.dream = asleep ? Math.max(0, s.dream - dt * 2.5) : 0;
+    if (!asleep) { s.dream = 0; s.sweet = false; } else if (!s.sweet) s.dream = Math.max(0, s.dream - dt * 2.5);
     if (!asleep) { const bad = Math.min(s.fed, s.clean, s.mood) < 15; for (const p of all) { p.awake += dt; if (bad) p.slob += dt; } }
     if (s.own.robot && s.poops.length) { s.robT += dt; if (s.robT > 2400) { s.robT = 0; s.poops.shift(); ev && ev({ k: 'robot' }); } }
     // nature calls
@@ -418,7 +418,7 @@ const Sim = (() => {
 
     if (s.mode === 'fight') { stepFight(s.fight, ev); if (s.fight.end) endFight(s, ev); return; }
     s.timer -= dt; if (s.timer > 0 && !asleep) return;
-    if (asleep) { if (s.rest >= 99.5) { s.mode = 'home'; s.timer = 20; s.lights = true; ev && ev({ k: 'wake' }); } }
+    if (asleep) { if (s.rest >= 99.5) { s.mode = 'home'; s.timer = 20; s.lights = true; if (s.sweet) s.mood = Math.min(100, s.mood + 10); ev && ev({ k: 'wake', sweet: s.sweet }); } }
     else if (s.mode === 'meet') { const p = s.meet; s.meet = null; s.crush = { p, love: 10, n: 0 }; s.dateT = s.t + 15 * 60000; note(s, `${s.name} met ${p.name}. Sparks flew!`); ev && ev({ k: 'crush', p }); goHome(s); }
     else if (s.mode === 'date') endDate(s, ev);
     else if (s.mode === 'walk') {
@@ -516,9 +516,9 @@ const Sim = (() => {
   function buyGear(s, id) { const r = rack(s), i = r.findIndex(x => x.id === id); if (i < 0) return 'gone'; const c = price(r[i]); if (s.coins < c) return 'poor'; s.coins -= c; stash(s, r.splice(i, 1)[0]); return ''; }
   // What the screen has learned to show, and what taught it.
   const ERA = [{ n: 'Grey screen' }, { n: 'First colours', how: 'beating a boss', log: 'The world has a hint of colour!' }, { n: 'Full colour', how: 'finding love', log: 'Love filled the world with colour!' }, { n: 'Fine detail', how: 'having a child', log: 'Everything looks sharper with a little one around!' }, { n: 'Golden age', how: 'a new generation leading', log: 'A golden age begins!' }];
-  // Dream buff, 0-100, drains in 40 seconds. From 80 up, sleep is 10 times faster: 90% less time.
-  const dreamX = s => 1 + 9 * Math.min(1, s.dream / 80);
-  const soothe = (s, d) => { s.dream = clamp(s.dream + d, 0, 100); };
+  // Dream buff, 0-100, drains in 40 seconds. At 100 it locks in (sweet) and sleep is 50 times faster until fully rested.
+  const dreamX = s => s.sweet ? 50 : 1 + 49 * (s.dream / 100) ** 2;
+  const soothe = (s, d) => { if (s.sweet) return; s.dream = clamp(s.dream + d, 0, 100); if (s.dream >= 100) s.sweet = true; };
   const trainCap = s => 3 + s.lvl * 2 + (s.inh || 0);
   function train(s, stat, score) { // score 0..1
     s.mood = Math.min(100, s.mood + 8 + 17 * score); s.rest = Math.max(0, s.rest - 4);
