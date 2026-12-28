@@ -40,9 +40,19 @@
     hit: () => beep([330, 0, .03]), crit: () => beep([880, 0, .03], [1320, .03, .05]), hurt: () => beep([180, 0, .06]),
     win: () => beep([784, 0, .07], [1047, .08, .07], [1319, .16, .12]), level: () => beep([523, 0, .08], [659, .09, .08], [784, .18, .08], [1047, .27, .2]),
     loot: () => beep([1319, 0, .05], [1760, .06, .1]), down: () => beep([392, 0, .15], [330, .16, .15], [262, .32, .3]),
-    boss: () => beep([196, 0, .12], [196, .18, .12], [147, .36, .3]), wind: () => beep([1500, 0, .06], [1500, .12, .06]), poo: () => beep([220, 0, .05], [160, .06, .1]),
+    zap: () => beep([1900, 0, .03], [900, .03, .03], [2200, .06, .04]), boss: () => beep([196, 0, .12], [196, .18, .12], [147, .36, .3]), wind: () => beep([1500, 0, .06], [1500, .12, .06]), poo: () => beep([220, 0, .05], [160, .06, .1]),
     call: () => beep([1400, 0, .08], [1400, .16, .08], [1400, .32, .08])
   };
+  // The music box: an original tune, 32 beats at 120 a minute, on plucked bells with a soft bass.
+  let tune = null;
+  const MEL = [76, 79, 84, 79, 81, 79, 76, 72, 74, 77, 81, 77, 79, 76, 74, 0, 76, 79, 84, 86, 88, 86, 84, 79, 81, 84, 83, 79, 84, 0, 84, 0], OFF = [0, 77, 0, 83, 0, 77, 0, 74, 0, 79, 0, 79, 0, 77, 72, 71, 0, 77, 0, 84, 0, 88, 0, 81, 0, 83, 81, 83, 0, 79, 88, 0], BASS = [48, 53, 50, 55, 48, 52, 53, 48];
+  function stopTune() { if (!tune) return; const g = tune; tune = null; g.gain.cancelScheduledValues(ac.currentTime); g.gain.setTargetAtTime(0, ac.currentTime, .03); setTimeout(() => g.disconnect(), 250); }
+  function playTune() {
+    stopTune(); if (!meta.sound || !ac || document.hidden) return; const out = tune = ac.createGain(), t0 = ac.currentTime + .05; out.gain.value = .16; out.connect(ac.destination);
+    const pluck = (m, t, v, len, type = 'sine') => { if (!m) return; const f = 440 * 2 ** ((m - 69) / 12); for (const [mul, vol, d] of type === 'sine' ? [[1, 1, len], [3.01, .25, len * .35], [5.4, .08, .12]] : [[1, 1, len]]) { const o = ac.createOscillator(), g = ac.createGain(), a = t0 + t; o.type = type; o.frequency.value = f * mul; g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(v * vol, a + .004); g.gain.exponentialRampToValueAtTime(.0008, a + d); o.connect(g).connect(out); o.start(a); o.stop(a + d + .03); } };
+    for (let b = 0; b < 32; b++) { const t = b * .5, root = BASS[b >> 2]; pluck(MEL[b], t, .5, 1.1); pluck(OFF[b], t + .25, .34, .7); if (b % 2 === 0) pluck(root, t, .5, .5, 'triangle'); else { pluck(root + 12, t, .22, .25, 'triangle'); pluck(root + (root === 50 || root === 52 ? 15 : 16), t, .2, .25, 'triangle'); pluck(root + 19, t, .2, .25, 'triangle'); } }
+    pluck(84, 16, .5, 1.5); pluck(76, 16, .3, 1.5); pluck(48, 16, .5, 1, 'triangle');
+  }
   function wakeAudio() { if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (C) ac = new C(); } if (ac && ac.state === 'suspended') ac.resume(); }
 
   // ---------- drawing
@@ -58,7 +68,8 @@
   const bar = (x, y, w, h, f) => { rect(x, y, w, h, 3); rect(x + 1, y + 1, w - 2, h - 2, 0); rect(x + 1, y + 1, Math.round((w - 2) * clamp(f, 0, 1)), h - 2, 3); };
   // scene layer: chunky pixels, 64x48
   let shx = 0;
-  const S = (x, y, t) => { x = Math.round(x) + shx; y = Math.round(y) + OY; if (x < 0 || y < 0 || x >= SW || y >= SH) return; const i = y * SW + x; sc[i] = t; scC[i] = ci; scS[i] = ps; };
+  let tf = null; // bends whatever is drawn while it is set
+  const S = (x, y, t) => { if (tf) [x, y] = tf(x, y); x = Math.round(x) + shx; y = Math.round(y) + OY; if (x < 0 || y < 0 || x >= SW || y >= SH) return; const i = y * SW + x; sc[i] = t; scC[i] = ci; scS[i] = ps; };
   const srect = (x, y, w, h, t) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) S(x + i, y + j, t); };
   const lit = (i, j, w, h) => .2 - .34 * j / h - .16 * i / w;
   function spr(sp, x, y, o = {}) {
@@ -71,7 +82,7 @@
   function pet(look, x, gy, o = {}) {
     const P = Art.pets[look.stage] || Art.pets.baby, sp = P.s; x = Math.round(x);
     const sq = o.squash ? 1 : 0, left = x - sp.w / 2, top = Math.round(gy) - sp.h + 1;
-    const fur = INK['fur' + (look.fur || 0)], old = ci, E = era(), cx0 = sp.w / 2 - .5; shadow(x, gy > FLOOR ? gy + 1 : gy > FLOOR - 6 && !OY ? FLOOR + 1 : gy + 1, sp.w);
+    const fur = INK['fur' + (look.fur || 0)], old = ci, E = era(), cx0 = sp.w / 2 - .5; if (!o.noShadow) shadow(x, gy > FLOOR ? gy + 1 : gy > FLOOR - 6 && !OY ? FLOOR + 1 : gy + 1, sp.w);
     for (let j = 0; j < sp.h; j++) for (let i = 0; i < sp.w; i++) {
       let v = sp.d[j * sp.w + i]; if (!v) continue; ci = fur; ps = lit(i, j, sp.w, sp.h);
       if (E >= 3 && v === 1 && look.mark && look.stage !== 'egg') { // inherited markings
@@ -97,10 +108,10 @@
       else if (e === 'mad') { srect(X, ey, es, 2, ink); S(d < 0 ? X - 1 : X + es, ey - 2, ink); S(d < 0 ? X : X + es - 1, ey - 1, ink); }
     }
     if (look.sex === 'f' && (e === 'open' || e === 'closed')) for (const d of [-1, 1]) S(d < 0 ? x - P.ex - es : x + P.ex - 1 + es, ey - 1 + (e === 'closed' ? 1 : 0), ink); // lashes
-    if (E >= 2 && !o.white) inked('blush', () => { S(x - P.ex - es, ey + 2, 1); S(x + P.ex + es - 1, ey + 2, 1); });
-    if (look.old) inked('white', () => { srect(x - P.ex - es, ey - 2, es + 1, 1, 2); srect(x + P.ex - 1, ey - 2, es + 1, 1, 2); if (look.sex === 'm') { srect(x - 3, top + P.my + sq + 2, 6, 2, 2); srect(x - 2, top + P.my + sq + 4, 4, 1, 2); } });
+    if (E >= 2 && !o.white && e !== 'none') inked('blush', () => { S(x - P.ex - es, ey + 2, 1); S(x + P.ex + es - 1, ey + 2, 1); });
+    if (look.old && e !== 'none') inked('white', () => { srect(x - P.ex - es, ey - 2, es + 1, 1, 2); srect(x + P.ex - 1, ey - 2, es + 1, 1, 2); if (look.sex === 'm') { srect(x - 3, top + P.my + sq + 2, 6, 2, 2); srect(x - 2, top + P.my + sq + 4, 4, 1, 2); } });
     const my = top + P.my + sq, m = o.mouth || 'smile';
-    if (m === 'smile') { S(x - 2, my, ink); S(x + 1, my, ink); S(x - 1, my + 1, ink); S(x, my + 1, ink); }
+    if (m === 'none') { } else if (m === 'smile') { S(x - 2, my, ink); S(x + 1, my, ink); S(x - 1, my + 1, ink); S(x, my + 1, ink); }
     else if (m === 'open') srect(x - 1, my, 2, 2, ink); else if (m === 'sad') { S(x - 2, my + 1, ink); S(x + 1, my + 1, ink); S(x - 1, my, ink); S(x, my, ink); } else srect(x - 1, my, 2, 1, ink);
     if (look.hat != null) { const h = Art.hat[look.hat]; spr(h, x - Math.floor(h.w / 2), top + P.head + sq - h.h + 1, { white: o.white, c: BY.hat[look.hat] }); }
     if (look.sex === 'f') inked('pink', () => { const bx = Math.round(left + sp.w * .2), by = top + P.head + sq - 1; for (const [a, b, t] of [[0, 0, 3], [1, 0, 2], [3, 0, 2], [4, 0, 3], [0, 1, 3], [1, 1, 2], [2, 1, 3], [3, 1, 2], [4, 1, 3], [0, 2, 3], [1, 2, 3], [3, 2, 3], [4, 2, 3]]) S(bx + a - 1, by + b, t); });
@@ -108,22 +119,73 @@
     ci = old;
   }
 
+  // ---------- weapon moves
+  // Big weapons for attacks, as shapes: a runs along the weapon from the grip, b across it. Each returns [ink, tone] or nothing.
+  const W1 = ['wood', 1], W2 = ['wood', 2], M1 = ['metal', 1], M2 = ['metal', 2], G1 = ['gold', 1], G2 = ['gold', 2];
+  const BIG = [
+    { L: 23, B: 6, f: (a, b) => a > -3 && a < 20 && Math.abs(b) < 1.8 + (a > 14 ? .7 : 0) ? (b < 0 ? W1 : W2) : a > 11 && a < 17 && b < 0 && b > -5.5 + Math.abs(a - 14) ? ['green', 1] : 0 },
+    { L: 29, B: 8, f: (a, b) => { const q = Math.abs(b); return a > -4 && a < 17 && q < 1.4 ? W1 : a >= 16 && a < 19.5 && q < 6.6 ? M2 : a >= 19 && a < 29 - (q > 2 ? 0 : -1) && (q < 1.4 || (q > 4 && q < 6.6)) ? M1 : 0; } },
+    { L: 37, B: 8, f: (a, b) => { const q = Math.abs(b), w = 4.2 * Math.min(1, (37 - a) / 8); return a > -8 && a < -5 && q < 2 ? G1 : a >= -5 && a < 0 && q < 1.4 ? W2 : a >= 0 && a < 3 && q < 7.5 ? (b < 0 ? G1 : G2) : a >= 3 && a < 37 && q < w ? (q < .8 && a < 28 ? M2 : b < 0 ? ['white', 1] : M1) : 0; } },
+    { L: 23, B: 13, f: (a, b) => { const q = Math.abs(b); return a > -5 && a < 23 && q < 1.5 ? W1 : q >= 1.5 && q < 11.5 - Math.abs(a - 14) * .25 && Math.abs(a - 14) < 2.6 + q * .5 ? (q > 8.5 ? ['white', 1] : b < 0 ? M1 : M2) : 0; } },
+    { L: 31, B: 14, f: (a, b) => { const q = Math.abs(b); return a > -4 && a < 18 && q < 1.7 ? W2 : a >= 17 && a < 31 && q < 13 ? (q > 10 ? M1 : q > 8.8 ? G2 : a > 26 || b < -4 ? W1 : W2) : 0; } },
+    { L: 35, B: 5, f: (a, b) => { const q = Math.abs(b); return a > -9 && a < 24 && q < 1.3 ? W1 : a >= 22 && a < 24.5 && q < 3.4 ? ['red', 2] : a >= 24 && a < 35 && q < (35 - a) * .42 ? (b < 0 ? ['white', 1] : M1) : 0; } },
+    { L: 22, B: 8, f: (a, b) => { const x = a - 16, d = Math.hypot(x, b), g = Math.atan2(b, x); return a > -4 && a < 12 && Math.abs(b) < 1.4 ? ['purple', 2] : d < 4.4 + 2.2 * Math.cos(g * 5) ? (d < 2.6 ? ['shine', 1] : G1) : 0; } }];
+  // Draws one with its grip at x, y (or the point `mid` along it), turned to an angle: 0 points at the foe, up is positive.
+  function blade(k, x, y, ang, sc, white, mid = 0) {
+    const G = BIG[k], C = Math.cos(ang), N = Math.sin(ang), R = Math.ceil(Math.hypot(Math.max(G.L - mid, mid + 9), G.B) * sc) + 2, st = 1 / sc;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const a = (dx * C - dy * N) / sc + mid, b = (dx * N + dy * C) / sc; if (a < -10 || a > G.L + 2 || b > G.B + 2 || b < -G.B - 2) continue;
+      const v = G.f(a, b); if (v) { ci = white ? INK.shine : INK[v[0]]; ps = .12 - b * .02; S(x + dx, y + dy, v[1]); }
+      else if (G.f(a - st, b) || G.f(a + st, b) || G.f(a, b - st) || G.f(a, b + st)) { ci = 0; ps = 0; S(x + dx, y + dy, 3); }
+    }
+    ps = 0; ci = 0;
+  }
+  const TRAIL = ['white', 'green', 'blue', 'purple', 'gold'];
+  function arc(x, y, r0, r1, a0, a1, ink) { // the smear a blade leaves behind, thinning out towards a0
+    const w = a1 - a0, R = Math.ceil(r1); if (Math.abs(w) < .05) return;
+    inked(ink, () => { for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const d = Math.hypot(dx, dy); if (d < r0 || d > r1) continue; let g = Math.atan2(-dy, dx); while (g < Math.min(a0, a1)) g += 6.2832; const q = (g - a0) / w; if (q < 0 || q > 1) continue; const edge = (d - r0) / (r1 - r0); if (edge < 1 - q) continue; if (q > .7 || (Math.round(x + dx) + Math.round(y + dy)) % 2) S(x + dx, y + dy, q > .8 ? 1 : 2); } });
+  }
+  const burst = (x, y, r, n, ink) => inked(ink, () => { for (let i = 0; i < n; i++) { const a = i / n * 6.283 + .3; for (let d = r * .5; d < r; d++) S(x + Math.cos(a) * d, y + Math.sin(a) * d, 2); } });
+  function bolt(x0, y0, x1, y1, ink, seed) { inked(ink, () => { let px0 = x0, py0 = y0; for (let i = 1; i <= 7; i++) { const j = i === 7 ? 0 : (Math.sin(seed * 13 + i * 7.3 + Math.floor(T * 24)) * 5), nx = x0 + (x1 - x0) * i / 7 + j, ny = y0 + (y1 - y0) * i / 7 + j * .4, n = Math.max(2, Math.hypot(nx - px0, ny - py0)); for (let d = 0; d <= n; d++) { const X = px0 + (nx - px0) * d / n, Y = py0 + (ny - py0) * d / n; S(X - 1, Y, 2); S(X, Y, 1); S(X + 1, Y, 2); } px0 = nx; py0 = ny; } }); }
+  const ease = v => v * v * (3 - 2 * v);
+  // u runs 0-1 through an attack; the hit lands at .5. Each kind of weapon has its own move, bigger on crits and with rarity.
+  function strike(lk, u, hx, hy, fx0, fy0, o) {
+    const k = lk.weapon, big = (1 + (lk.wr || 0) * .12) * (o.sup ? 1.5 : o.cr ? 1.25 : 1) * (o.ally ? .72 : 1), ink = o.sup ? 'gold' : TRAIL[lk.wr || 0], hit = u >= .5, p = hit ? (u - .5) * 2 : u * 2, wind = ease(p);
+    if (k === 0) { const a = Math.sin(u * 19) * .9 + .3; arc(hx, hy, 9, 22 * big, a - Math.cos(u * 19) * .9, a, ink); blade(k, hx + 5 * Math.sin(u * 3.14), hy, a, .95 * big); if (hit) for (let i = 0; i < 4; i++) burst(fx0 - 6 + i * 5, fy0 - 6 + (i * 7) % 13, 5 * (1 - p) + 1, 5, ink); }
+    else if (k === 1) { const far = hit ? (1 - p) : -wind * .35, x = hx + (hit ? 10 : 46) * far, s1 = 1.05 * big; blade(k, x, hy, .05, s1); if (hit) { inked(ink, () => { for (let i = -3; i <= 3; i++) srect(x - 8 + (i * i) % 5, hy + i * 3, 22 * (1 - p), 1, 2); }); burst(fx0 - 4, hy, 10 * (1 - p * .5), 9, ink); } }
+    else if (k === 2) { // the great sword: over the shoulder, then all the way down
+      const a = hit ? .1 - ease(Math.min(1, p * 1.6)) * 1.0 : 2.5 - (p > .72 ? ease((p - .72) / .28) * 2.4 : 0), s1 = (hit ? 1.1 : .7 + .4 * wind) * big, L = 36 * s1; if (u > .38 && p < .95) arc(hx, hy, L * .45, L, hit ? 2.4 - p * 2.6 : 2.5, a, ink); blade(k, hx, hy, a, s1); if (hit && p < .5) { burst(fx0, fy0, 16 * p + 6, 12, ink); inked('shine', () => { for (let i = -14; i < 14; i++) { S(fx0 + i, fy0 - i, 1); S(fx0 + i + 1, fy0 - i, 2); } }); } }
+    else if (k === 3) { // the axe flies out, spins through the foe and comes back
+      const q = hit ? 1 - p : ease(p), x = hx + (fx0 - hx) * q, y = hy + (fy0 - hy) * q - Math.sin(q * 3.14) * 12 * (hit ? -.5 : 1), a = -T * 26; for (let i = 3; i > 0; i--) { const g = ((a + i * 2.1) % 6.2832) - 6.2832; arc(x, y, 9 * big, 15 * big, g + 1.3, g, ink); } blade(k, x, y, a, 1 * big, false, 12); if (hit && p < .5) burst(fx0, fy0, 14 - p * 12, 10, ink); }
+    else if (k === 4) { // leaps up with a mallet the size of a house
+      const s1 = (.75 + .4 * (hit ? 1 : wind)) * big, a = hit ? -.15 : 1.3 + wind * .9 - (p > .8 ? (p - .8) * 11 : 0); blade(k, hx, hy, a, s1); if (hit) { const w = p * 34; inked(ink, () => { for (const d of [-1, 1]) for (let j = 0; j < 9 * (1 - p); j++) { S(fx0 + d * w, FLOOR - j, 2); S(fx0 + d * (w - 2), FLOOR - j * .6, 2); } }); inked('stone', () => { for (let i = 0; i < 9; i++) srect(fx0 - 18 + i * 4.5, FLOOR - Math.sin(p * 3.14) * (6 + (i * 5) % 11), 2, 2, 2); }); burst(fx0, fy0, 12 * (1 - p), 8, ink); } }
+    else if (k === 5) { // hurls the spear up; a volley comes down
+      if (!hit) { const y = hy - ease(p) * (60 + OY); blade(k, hx + p * 8, y, 1.35, .95 * big); inked(ink, () => { for (let i = 0; i < 6; i++) S(hx + p * 8, y + 4 + i * 2, 2); }); if (p > .55) for (let i = 0; i < 4; i++) blade(k, fx0 - 14 + i * 8, fy0 - 14 - (1 - p) * (110 + i * 14), -1.57, .75 * big); }
+      else { for (let i = 0; i < 4; i++) blade(k, fx0 - 14 + i * 8, fy0 - 14 + (i % 2) * 4, -1.57, .75 * big, p > .6); burst(fx0, fy0 + 6, 14 * p + 3, 10, ink); } }
+    else if (k === 6) { // charges a star, then lets go
+      const wa = .9 - (hit ? .7 : 0), wx = hx + Math.cos(wa) * 17 * big, wy = hy - Math.sin(wa) * 17 * big; blade(k, hx, hy, wa, big); const n = (hit ? 1 - p : wind) * 6 * big; inked(ink === 'white' ? 'purple' : ink, () => { for (let y = -n; y <= n; y++) for (let x = -n; x <= n; x++) if (x * x + y * y <= n * n) S(wx + x, wy + y, x * x + y * y < n * n * .4 ? 1 : 2); });
+      if (!hit) inked('shine', () => { for (let i = 0; i < 9; i++) { const a = i * .7 + T * 5, d = (1 - p) * 18 + 3; S(wx + Math.cos(a) * d, wy + Math.sin(a) * d, 2); } });
+      else { const h = 6 * (1 - p) * big; for (let x = wx; x < 64; x++) { const y = wy + (fy0 - wy) * Math.min(1, (x - wx) / Math.max(1, fx0 - wx)) + Math.sin(x * .5 - T * 40) * 1.5; inked(ink === 'white' ? 'purple' : ink, () => { for (let j = -h; j <= h; j++) S(x, y + j, Math.abs(j) < h * .45 ? 1 : 2); }); } bolt(wx, wy, fx0, fy0, 'gold', 1); bolt(wx, wy, fx0 + 5, fy0 + 7, 'ice', 2); } }
+  }
+
   // ---------- ui state
   const ALL = ['feed', 'wash', 'nurse', 'play', 'bed', 'shop', 'bag', 'family', 'quest', 'more'], CW = W / 5, colX = i => Math.round((i % 5) * CW);
   const He = p => p.sex === 'm' ? 'He' : 'She', his = p => p.sex === 'm' ? 'his' : 'her', him = p => p.sex === 'm' ? 'him' : 'her';
   let who = 0, askSex = false; const person = () => Sim.folks(s).find(p => p.pid === who) || s;
   let sel = -1, scr = 'main', menu = null, stack = [], game = null, act = null, msg = '', msgT = 0;
-  let fx = [], shake = 0, flashP = [0, 0, 0, 0], flashE = 0, lungeP = [0, 0, 0, 0], lungeE = 0, hop = 0, lootShow = null, winding = 0, superT = 0, sweetT = 0;
+  let fx = [], shake = 0, flashP = [0, 0, 0, 0], flashE = 0, lungeP = [0, 0, 0, 0], hitInfo = [{}, {}, {}, {}], zapT = 0, stunT = 0, lungeE = 0, hop = 0, lootShow = null, winding = 0, superT = 0, sweetT = 0;
   let replay = null, holdUntil = 0;
+  const LUNGE = .38;
   const say = (m, d = 3.5) => { msg = m; msgT = d; document.getElementById('live').textContent = m; };
   const busy = () => !!(game || act || T < holdUntil);
   const float = (x, y, t, big) => fx.push({ x, y, t, big, a: 0 });
 
   function onEv(e, rep) {
-    if (!rep && (replay || scr !== 'main') && ['hitE', 'hitP', 'dodge', 'wind'].includes(e.k)) return;
+    if (!rep && (replay || scr !== 'main') && ['hitE', 'hitP', 'dodge', 'wind', 'stun', 'block', 'save'].includes(e.k)) return;
     const E = rep ? replay.f : s.fight;
-    if (e.k === 'hitE') { float(84 + Math.random() * 24, SB + 42, fmt(e.d), e.cr || e.sup); if (!e.burn && !e.thorn) { flashE = .1; lungeP[e.who || 0] = .22; e.sup ? (snd.crit(), shake = .4, superT = .8) : e.cr ? snd.crit() : snd.hit(); } }
+    if (e.k === 'hitE') { float(84 + Math.random() * 24, SB + 42, fmt(e.d), e.cr || e.sup); if (e.zap) { zapT = .3; flashE = .1; snd.zap(); } else if (!e.burn && !e.thorn) { flashE = .1; lungeP[e.who || 0] = LUNGE; hitInfo[e.who || 0] = e; const bw = (e.who ? E.al[e.who - 1].look : rep ? replay.look : Sim.look(s, s)).weapon; if (bw === 4 || (bw === 2 && e.cr)) shake = Math.max(shake, .2); e.sup ? (snd.crit(), shake = .4, superT = .8) : e.cr ? snd.crit() : snd.hit(); } }
     else if (e.k === 'hitP') { float(8 + Math.random() * 14 + (e.who || 0) * 9, SB + 46, fmt(e.d), e.slam); flashP[e.who || 0] = .1; if (e.ko && e.who) say(`${E.al[e.who - 1].name} is down!`); lungeE = .22; if (e.slam) shake = .4; snd.hurt(); }
+    else if (e.k === 'stun') { stunT = .9; } else if (e.k === 'block') float(12, SB + 40, 'BLOCK'); else if (e.k === 'save') { float(8, SB + 34, 'SAVED!', 1); snd.level(); }
     else if (e.k === 'dodge') { float(12, SB + 46, 'MISS', e.slam); lungeE = .22; }
     else if (e.k === 'wind') { winding = 1.5; snd.wind(); say('Big attack! Tap to help dodge!', 1.6); }
     if (rep) return;
@@ -187,7 +249,8 @@
     play: () => { const n = s.str + s.agi + s.vit, c = Sim.trainCap(s), go = k => () => { if (s.hurt || s.sick) { snd.no(); menu.err = 'Not well enough'; return; } if (s.rest < 5) { snd.no(); menu.err = 'Too tired'; return; } home(); newGame(k); };
       return { title: 'Play and train', rows: [...Tx(n < c ? `Training ${n} of ${c}. Level up for more.` : 'Fully trained for this level. Play for fun!'),
         R('Smash', go('smash'), { sub: `Strength ${s.str}: hits harder` }), R('Dodge', go('dodge'), { sub: `Agility ${s.agi}: faster, dodges` }), R('Echo', go('echo'), { sub: `Vitality ${s.vit}: more health` }),
-        ...(s.own.ball || s.own.music ? [R(s.own.ball ? 'Play catch' : 'Dance', () => { if (s.t < s.toyT) { snd.no(); menu.err = `Again in ${Math.ceil((s.toyT - s.t) / 60000)} min`; return; } s.toyT = s.t + 40 * 60000; s.mood = Math.min(100, s.mood + 22); snd.win(); start(s.own.ball ? 'ball' : 'cheer', 4); say('Wheee!'); save(); }, { sub: 'Toy time! Big mood boost' })] : []),
+        ...(s.own.music ? [R('Dance', () => { const fresh = !(s.t < s.danceT); if (fresh) { s.danceT = s.t + 40 * 60000; s.mood = Math.min(100, s.mood + 22); } start('dance', 17.5); playTune(); say('Dance time!'); save(); }, { sub: s.t < s.danceT ? 'Just for fun. Mood boost later' : 'To the music box! Big mood boost' })] : []),
+        ...(s.own.ball ? [R('Play catch', () => { if (s.t < s.toyT) { snd.no(); menu.err = `Again in ${Math.ceil((s.toyT - s.t) / 60000)} min`; return; } s.toyT = s.t + 40 * 60000; s.mood = Math.min(100, s.mood + 22); snd.win(); start('ball', 4); say('Wheee!'); save(); }, { sub: 'Toy time! Big mood boost' })] : []),
         R('Cuddle', () => { if (s.t < s.cuddle) { snd.no(); home(); return say(`${s.name} wriggles free`); } s.cuddle = s.t + 1200000; s.mood = Math.min(100, s.mood + 12); snd.ok(); start('cuddle', 2.4); }, { sub: `Mood ${Math.round(s.mood)}%` })] }; },
     bag: () => { const p = person(), F = Sim.folks(s); return { title: `Bag  $${fmt(s.coins)}`, rows: [
       ...(F.length > 1 ? [R('Dressing: ' + p.name, () => { who = F[(F.indexOf(p) + 1) % F.length].pid; snd.tick(); refresh(); }, { sub: 'Choose to switch' })] : []),
@@ -202,7 +265,7 @@
       return { title: `${n}  $${fmt(s.coins)}`, rows: g === 'food' ? [...Object.keys(Sim.FOOD).filter(k => Sim.FOOD[k].cost).map(k => { const f = Sim.FOOD[k]; return buy(k, f.n, f.d, f.cost, s.larder[k], Art.food[k], BY.food[k]); }), buy('potion', 'Medicine', 'Cures illness, heals 40%', Sim.POTION, s.potions, Art.food.potion, BY.food.potion)]
         : Object.keys(Sim.GOODS).filter(k => Sim.GOODS[k].g === g).map(k => { const q = Sim.GOODS[k]; return buy(k, q.n, q.d, q.cost, s.own[k], Art.goods[k], BY.goods[k], q.one); }) }; },
     rack: () => { const it = Sim.rack(s), m = Math.max(1, Math.ceil((s.shop.t - s.t) / 60000)); return { title: `Gear  $${fmt(s.coins)}`, rows: [...it.map(i => { const p = Sim.folks(s).map(p => [Sim.itemPower(p, i, s) - (p.gear[i.slot] ? Sim.itemPower(p, p.gear[i.slot], s) : 0), p]).sort((a, b) => b[0] - a[0])[0], c = Sim.price(i);
-        return R(i.n, () => { if (Sim.buyGear(s, i.id)) { snd.no(); menu.err = 'Not enough coins'; return; } snd.loot(); refresh(); menu.err = 'Bought!'; save(); }, { sub: `${Sim.RAR[i.r]}. ${p[0] > .05 ? `+${fmt(p[0])} power for ${p[1].name}` : 'No upgrade for anyone'}`, right: '$' + fmt(c), ic: iconOf(i), ink: inkOf(i), dim: s.coins < c }); }),
+        return R(i.n, () => open(() => rackItem(i.id)), { sub: brief(i) + (p[0] > .05 ? `. +${fmt(p[0])} for ${p[1].name}` : ''), right: '$' + fmt(c), ic: iconOf(i), ink: inkOf(i), dim: s.coins < c }); }),
       ...Tx(`New stock in ${m < 60 ? m + ' min' : Math.ceil(m / 60) + 'h'}.`, { dim: 1 })] }; },
     family: () => { const c = s.crush, wait = Math.ceil((s.dateT - s.t) / 60000), rows = [];
       const row = p => p.egg ? R(p.name + "'s egg", () => open(() => M.one(p.pid)), { sub: `Hatches in ${Math.max(1, Math.ceil((p.egg - s.t) / 60000))} min` }) : R(p.name, () => open(() => M.one(p.pid)), { sub: `${p === s ? 'Head of house' : p === s.mate ? 'Partner' : Sim.mine(s, p) ? (p.sex === 'm' ? 'Son' : 'Daughter') : 'Relative'}, level ${p.lvl}${p.crit ? ', critical' : p.hurt ? ', hurt' : Sim.elder(s, p) ? ', old' : ''}`, alert: p.hurt === 1 });
@@ -222,7 +285,7 @@
       return { title: p.name + (p.sex === 'm' ? ' (boy)' : ' (girl)'), rows }; },
     stats: pid => { const q = Sim.byId(s, pid) || s, p = Sim.stats(q, null, s), pc = v => Math.round(v * 100) + '%', L = (l, r) => ({ l, right: '' + r, txt: 1 }); const age = (s.t - q.born) / 3600000;
       return { title: q.name, rows: [L(`Level ${q.lvl}`, `${fmt(q.xp)}/${fmt(Sim.next(q.lvl))} xp`), L('Age', age < 48 ? Math.floor(age) + ' hours' : Math.floor(age / 24) + ' days'), L('Generation', q.gen), L('Power', fmt(Sim.power(q, null, s))),
-        { l: 'Fighting', txt: 1, head: 1 }, L('Health', `${fmt(q.hp)}/${fmt(p.max)}`), L('Attack', fmt(p.atk)), L('Defence', fmt(p.def)), L('Attack speed', '+' + pc(p.speed)), L('Crit chance', pc(p.crit)), L('Dodge', pc(p.dodge)), ...['multi', 'leech', 'burn', 'thorns'].filter(k => p[k]).map(k => L(Sim.FX[k][1][0].toUpperCase() + Sim.FX[k][1].slice(1), pc(p[k]))),
+        { l: 'Fighting', txt: 1, head: 1 }, L('Health', `${fmt(q.hp)}/${fmt(p.max)}`), L('Damage', fmt(p.atk)), L('Armour', fmt(p.def)), L('Atk speed', (p.speed < 0 ? '' : '+') + pc(p.speed)), L('Crit chance', pc(p.crit)), L('Dodge', pc(p.dodge)), ...['multi', 'leech', 'burn', 'thorns'].filter(k => p[k]).map(k => L(Sim.FX[k][1], pc(p[k]))), ...Object.keys(Sim.UNI).filter(k => p[k]).flatMap(k => [{ l: '* ' + Sim.UNI[k][0], txt: 1 }, ...Tx(Sim.UNI[k][1](p[k]), { dim: 1 })]),
         { l: 'Training', txt: 1, head: 1 }, L('Strength', q.str), L('Agility', q.agi), L('Vitality', q.vit), L('Fights won', q.kc),
         { l: 'Home comforts', txt: 1, head: 1 }, ...Object.keys(Sim.CF).map(k => L(Sim.CF[k][0].toUpperCase() + Sim.CF[k].slice(1), pc(Sim.cf(s, k)))),
         { l: 'Family record', txt: 1, head: 1 }, L('Fights won', s.tot.kills), L('Bosses beaten', s.tot.bosses), L('Ran away', s.tot.fled), L('Badly hurt', s.tot.downs), L('Items found', s.tot.items)] }; },
@@ -240,15 +303,33 @@
     graves: () => ({ title: 'Graveyard', rows: meta.graves.length ? meta.graves.flatMap(g => [{ l: g.n, right: 'level ' + g.l, txt: 1 }, ...Tx(`${g.gen ? 'Generation ' + g.gen + '. ' : ''}Lived ${g.h < 48 ? g.h + ' hours' : Math.round(g.h / 24) + ' days'}, won ${g.k} fights. Died ${Sim.how(g.w)}.`, { dim: 1 }), { l: '', txt: 1 }]) : Tx('Empty. Keep it that way.') }),
     help: () => ({ title: 'How to play', rows: Tx('Your pet hatches, then goes out to fight without any help, even while this page is closed. Finds are put on if they are better.\n \nYour job is care. Feed, wash, change, sweep up and play. A hungry, filthy, tired or sad pet stays home. Tap the FED, CLEAN, MOOD or REST bar to jump straight to it.\n \nBED: your pet falls asleep when nearly worn out, or you can put it to bed early. Tap a sleeping pet to guard its dream: pop the bad energy, and let the good things drift in. Fill the bar and the dream turns sweet: rest is 50 times faster until fully rested.\n \nBadly hurt? Bandage it with NURSE. Injury, illness or an empty belly will kill in under a day. A deadly blow in battle has an even chance of being survived in critical condition, which takes three rounds of nursing.\n \nTap during a fight to cheer. Cheers charge a super hit and help dodge big boss attacks.\n \nFAMILY: a grown pet (level 20) will meet someone while exploring. After enough dates they move in together, fight side by side and have eggs. Children join in from level 5.\n \nPets live 9 to 12 days. When one dies, the partner and then the children take over and keep everything. If nobody is left, you start again.\n \nSpend coins in the SHOP. A bigger house holds more children.\n \nBeat bosses and grow your family, and the world on screen will gain colour.\n \nOn a keyboard: A next, B choose, C back.') })
   };
-  function itemRow(i, worn) { const p = person(); return R(i.n + (i.up ? ' +' + i.up : ''), () => open(() => itemMenu(i.id)), { sub: Sim.RAR[i.r] + (worn ? ', wearing' : ''), ic: iconOf(i), ink: inkOf(i), right: worn ? '' : (d => d > 0.05 ? '+' + fmt(d) : '')(Sim.itemPower(p, i, s) - (p.gear[i.slot] ? Sim.itemPower(p, p.gear[i.slot], s) : 0)) }); }
+  function itemRow(i, worn) { const p = person(); return R(i.n + (i.up ? ' +' + i.up : ''), () => open(() => itemMenu(i.id)), { sub: brief(i), ic: iconOf(i), ink: inkOf(i), right: worn ? '' : (d => d > 0.05 ? '+' + fmt(d) : '')(Sim.itemPower(p, i, s) - (p.gear[i.slot] ? Sim.itemPower(p, p.gear[i.slot], s) : 0)) }); }
   const iconOf = i => ({ weapon: Art.weapon, hat: Art.hat, armour: Art.armourIcon, charm: Art.charm })[i.slot][i.k];
   const inkOf = i => BY[i.slot][i.k];
+  const pc = v => Math.round(v * 1000) / 10 + '%', sgn = v => (v > 0 ? '+' : '') + pc(v);
+  // The two or three numbers that matter most for a slot.
+  function brief(i) { const v = Sim.sheet(i), x = v.fx; return i.slot === 'weapon' ? `${fmt(v.atk)} damage, ${sgn(Math.round((x.speed || 0) * 100) / 100)} speed, ${Math.round((x.leech || 0) * 100)}% steal` : i.slot === 'armour' ? `${fmt(v.def)} armour, ${Math.round((x.dodge || 0) * 100)}% dodge` : i.slot === 'hat' ? `${fmt(v.hp)} health, ${Math.round((x.crit || 0) * 100)}% crit` : `${fmt(v.hp)} health, ${fmt(v.atk)} damage`; }
+  // Every stat on the card, with the change against what is worn now in brackets.
+  function card(i, cmp) {
+    const a = Sim.sheet(i), b = cmp ? Sim.sheet(cmp) : { atk: 0, hp: 0, def: 0, fx: {} }, rows = [], L = (l, right) => rows.push({ l, right, txt: 1 }), show = cmp && cmp !== i;
+    for (const [k, n] of [['atk', 'Damage'], ['def', 'Armour'], ['hp', 'Health']]) if (a[k] || (show && b[k])) { const d = a[k] - b[k]; L(n, fmt(a[k]) + (show && fmt(Math.abs(d)) !== '0' ? ` (${d > 0 ? '+' : '-'}${fmt(Math.abs(d))})` : '')); }
+    const p = v => Math.round(v * 100), basics = i.slot === 'weapon' ? ['speed', 'leech'] : i.slot === 'armour' ? ['dodge'] : [];
+    for (const k in Sim.FX) if (k !== 'block' && k !== 'regen' || !Sim.UNI[a.uni] || a.uni !== k) { const x = a.fx[k] || 0, y = b.fx[k] || 0; if (x || basics.includes(k) || (show && y && !Sim.UNI[k])) { const f = k === 'regen' ? v => (v * 100).toFixed(1) : p; L(Sim.FX[k][1], f(x) + '%' + (show && f(x) !== f(y) ? ` (${x > y ? '+' : ''}${k === 'regen' ? ((x - y) * 100).toFixed(1) : p(x) - p(y)})` : '')); } }
+    const U = Sim.UNI[a.uni]; rows.push({ l: '* ' + U[0], txt: 1 }, ...Tx(U[1](a.fx[a.uni]), { dim: 1 })); return rows;
+  }
+  const gainOf = (p, i) => Sim.itemPower(p, i, s) - (p.gear[i.slot] ? Sim.itemPower(p, p.gear[i.slot], s) : 0);
+  function rackItem(id) {
+    const i = Sim.rack(s).find(x => x.id === id); if (!i) return { title: 'Sold', rows: Tx('Already bought.') };
+    const best = Sim.folks(s).map(p => [gainOf(p, i), p]).sort((a, b) => b[0] - a[0])[0], cost = Sim.price(i);
+    return { title: i.n, rows: [{ l: `${Sim.RAR[i.r]} ${i.slot}`, txt: 1, dim: 1 }, ...card(i, best[1].gear[i.slot]), ...Tx(best[0] > .05 ? `BETTER for ${best[1].name}: +${fmt(best[0])} power` : 'No upgrade for anyone'),
+      R('Buy', () => { if (Sim.buyGear(s, id)) { snd.no(); menu.err = 'Not enough coins'; return; } snd.loot(); back(); menu.err = 'Bought!'; save(); }, { right: '$' + fmt(cost), dim: s.coins < cost, sub: `You have $${fmt(s.coins)}` })] };
+  }
   function itemMenu(id) {
     const me = person(), worn = Sim.folks(s).flatMap(p => Sim.SLOTS.map(k => p.gear[k])).find(i => i && i.id === id), i = worn || s.bag.find(x => x.id === id); if (!i) return { title: 'Gone', rows: Tx('Sold.') };
-    const u = Math.pow(1.13, i.up), L = (l, r) => ({ l, right: r, txt: 1 }), cost = Sim.upCost(i), cmp = me.gear[i.slot];
-    return { title: i.n + (i.up ? ' +' + i.up : ''), rows: [{ l: `${Sim.RAR[i.r]} ${i.slot}`, txt: 1, dim: 1 }, ...(i.atk ? [L('Attack', '+' + fmt(i.atk * u))] : []), ...(i.hp ? [L('Health', '+' + fmt(i.hp * u))] : []), ...(i.def ? [L('Defence', '+' + fmt(i.def * u))] : []),
-      ...Object.keys(i.fx).map(k => L('+ ' + Sim.FX[k][1], Math.round(i.fx[k] * 100) + '%')), ...Object.keys(i.cf).map(k => L('* ' + Sim.CF[k], Math.round(i.cf[k] * 100) + '%')),
-      ...(worn ? [] : [L('Now: ' + (cmp ? cmp.n : 'none'), ''), R(Sim.folks(s).length > 1 ? `${me.name} wears it` : 'Wear it', () => { Sim.equip(s, id, me); if (s.auto < 2) { s.auto = 2; menu.err = 'Auto-equip is now off'; } const e = menu.err; snd.ok(); refresh(); menu.err = e; save(); })]),
+    const L = (l, r) => ({ l, right: r, txt: 1 }), cost = Sim.upCost(i), cmp = me.gear[i.slot];
+    return { title: i.n + (i.up ? ' +' + i.up : ''), rows: [{ l: `${Sim.RAR[i.r]} ${i.slot}`, txt: 1, dim: 1 }, ...card(i, worn ? null : cmp), ...Object.keys(i.cf).map(k => L(Sim.CF[k][0].toUpperCase() + Sim.CF[k].slice(1), Math.round(i.cf[k] * 100) + '%')),
+      ...(worn ? [] : (g => Tx(g > .05 ? `BETTER for ${me.name}: +${fmt(g)} power` : g < -.05 ? `Worse for ${me.name}: -${fmt(-g)} power` : `About the same for ${me.name}`))(gainOf(me, i))),
+      ...(worn ? [] : [{ l: 'Now: ' + (cmp ? cmp.n : 'nothing'), txt: 1, dim: 1 }, R(Sim.folks(s).length > 1 ? `${me.name} wears it` : 'Wear it', () => { Sim.equip(s, id, me); if (s.auto < 2) { s.auto = 2; menu.err = 'Auto-equip is now off'; } const e = menu.err; snd.ok(); refresh(); menu.err = e; save(); })]),
       i.up >= 9 ? L('Fully upgraded', '') : R('Upgrade +13%', () => { if (!Sim.upgrade(s, i)) { snd.no(); menu.err = 'Not enough coins'; return; } snd.level(); refresh(); save(); }, { right: '$' + fmt(cost), dim: s.coins < cost, sub: `You have $${fmt(s.coins)}` }),
       ...(worn ? [] : [R('Sell', () => { Sim.sell(s, id); snd.loot(); back(); save(); }, { right: '$' + Sim.sellVal(i) })])] };
   }
@@ -319,6 +400,26 @@
   const DEEP = [0, -.7, .5, -.35, .75, .2, -.55, .6], depth = p => { const d = DEEP[everyoneAt(p)]; return FLOOR + Math.round(d * (d > 0 ? FRONT : FLOOR + 1 - HZ)); };
   const pooY = x => FLOOR + Math.round(((x * 7) % 10) / 10 * FRONT * .8);
   function crowd(xs, o) { others().filter(p => !p.egg).slice(0, xs.length).forEach((p, i) => pet(Sim.look(p, s), xs[i], FLOOR - (o.jump ? Math.abs(Math.sin(T * 8 + i + 1)) * 4 : 0), { squash: !o.jump && Math.floor(T * 2 + i) % 2, noWeapon: 1, ...o })); }
+  // One dancer. Four moves of a bar each: side steps, spins, jumps, then a low shimmy that ends in a pose.
+  function dancer(look, x, gy, beat, i) {
+    const b = beat % 16, bar = b >> 2, f = b % 1, side = (Math.floor(b) + i) % 2 ? 1 : -1, hopU = Math.sin(f * Math.PI); let dx = 0, dy = 0, sx = 1, sy = 1, lean = 0, eye = 'happy', mouth = 'smile';
+    if (bar === 0) { const e = Math.sin((b + i) * Math.PI / 1); dx = Math.sin((b / 2 + i) * Math.PI) * 6; lean = e * 4; dy = hopU * 2; sy = 1 - (1 - hopU) * .08; }
+    else if (bar === 1) { sx = Math.cos(b * Math.PI * (i % 2 ? -1 : 1)); dy = Math.abs(Math.sin(b * Math.PI / 2)) * 4; if (sx < 0) eye = mouth = 'none'; sx = Math.sign(sx || 1) * Math.max(.22, Math.abs(sx)); }
+    else if (bar === 2) { dy = hopU * 10; lean = side * 5 * hopU; sy = f < .12 || f > .9 ? .82 : 1; mouth = 'open'; }
+    else { const q = Math.min(1, (b - 12) / 3); if (b < 15) { sy = .72 + .1 * Math.sin(b * Math.PI * 4); lean = Math.sin(b * Math.PI * 4 + i) * 3; eye = 'closed'; dx = Math.sin(b * Math.PI) * 3 * q; } else { lean = (i % 2 ? -1 : 1) * 5; dy = 3 * hopU; mouth = 'open'; } }
+    if (era() >= 3) shadow(x + dx, gy + 1, Art.pets[look.stage].s.w * (1 - dy * .03));
+    const h = Art.pets[look.stage].s.h; tf = (X, Y) => { const up = gy - Y; return [x + dx + (X - x) * sx + lean * Math.max(0, up) / h, gy - up * sy - dy]; };
+    pet(look, x, gy, { eye, mouth, noWeapon: 1, noShadow: 1 }); tf = null;
+  }
+  function danceScene(look, a) {
+    const beat = Math.min(31.9, a * 2), cols = ['pink', 'gold', 'ice', 'green', 'purple', 'orange'], n = Math.floor(beat);
+    if (era() >= 2) for (let i = 0; i < 2; i++) { const top = 14 + i * 36, to = 32 + Math.sin(beat * .8 + i * 3) * 22; inked(cols[(n + i * 2) % 6], () => { for (let y = -OY; y <= FLOOR; y++) { const q = (y + OY) / (FLOOR + OY), c = top + (to - top) * q, w = 1 + q * 9; for (let x = c - w; x < c + w; x++) if ((Math.round(x) + y) % 2) S(x, y, 1); } }); }
+    for (let y = HZ + 2, r1 = 0; y < SH - OY; y += 4, r1++) for (let x = 0; x < 8; x++) if ((x + r1 + n) % 2) inked(cols[(x + r1 * 2 + n) % 6], () => srect(x * 8, y, 7, 3, 2));
+    const crew = [[s, 32, FLOOR], ...others().filter(p => !p.egg).slice(0, 5).map((p, i) => [p, [51, 13, 44, 22, 57][i], FLOOR + Math.round([-.5, -.5, .8, .8, .3][i] * (i < 2 ? FLOOR + 1 - HZ : FRONT))])].sort((p, q) => p[2] - q[2]);
+    crew.forEach(([p, x, y]) => dancer(p === s ? look : Sim.look(p, s), x, y, beat, p === s ? 0 : p.pid));
+    spr(Art.goods.music, 2, HZ - 9 - (beat % 1 < .3 ? 1 : 0), { c: BY.goods.music });
+    for (let i = 0; i < 5; i++) { const q = (beat * .22 + i / 5) % 1, x = 8 + q * 46 + Math.sin(q * 9 + i) * 4, y = HZ - 12 - q * (24 + OY * .7); inked(cols[i], () => { srect(x + 2, y - 5, 1, 5, 3); srect(x, y - 1, 3, 2, era() ? 2 : 3); S(x + 3, y - 4, 3); }); }
+  }
   function dateScene() {
     const c = s.mode === 'meet' ? null : s.crush, p = s.mode === 'meet' ? s.meet : c.p, v = c ? c.n % 4 : 0, k = s.mode === 'meet' ? 1 - s.timer / 12 : 1 - s.timer / 120;
     let ya = 0, yb = 0; setScene('date', v); night = false;
@@ -332,19 +433,27 @@
     if (k > .35 || c) for (let i = 0; i < 2; i++) heart(24 + i * 10 + Math.sin(T * 3 + i) * 2, 18 - (T * 6 + i * 8) % 16);
     tiny(s.name, 2, SY + 1, v === 3 && era() ? 1 : 3); const n = p.name; tiny(n, 126 - tinyw(n), SY + 1, v === 3 && era() ? 1 : 3);
   }
+  const heart2 = (x, y) => { S(x, y - 1, 2); S(x, y + 1, 2); S(x - 1, y, 2); S(x + 1, y, 2); S(x, y, 1); }; // a little star
   function fight(f, look, rep) {
     const e = f.e; ground(e.T, 0);
     const sp = e.boss ? Art.boss[e.T % 8] : Art.foe[Sim.ZONES[e.T % 8].e[e.i]], bob = Math.floor(T * 2) % 2;
-    const jab = i => lungeP[i] > 0 ? Math.sin(lungeP[i] / .22 * Math.PI) * 6 : 0, al = f.al || [], le = lungeE > 0 ? Math.sin(lungeE / .22 * Math.PI) * 6 : 0;
+    const al = f.al || [], lag = rep ? replay.acc : clamp((Date.now() - s.t) / 1000, 0, .1), ready = q => f.end || q.hp <= 0 || q.shy ? 9 : Math.max(0, q.cd - lag), wu = q => Math.min(.4, .5 / (1 + q.speed)),
+      prog = (q, i) => lungeP[i] > 0 && lungeP[i] < LUNGE ? 1 - lungeP[i] / LUNGE * .5 : ready(q) < wu(q) ? (1 - ready(q) / wu(q)) * .499 : -1,
+      jab = i => lungeP[i] > 0 ? Math.sin(lungeP[i] / LUNGE * Math.PI) * 5 : 0, moves = [], le = lungeE > 0 ? Math.sin(lungeE / .22 * Math.PI) * 6 : 0;
     const wob = e.wind > 0 ? (Math.floor(T * 16) % 2 ? 1 : -1) + 2 : 0;
     const P = Art.pets[look.stage].s;
     if (f.end !== 'win' || Math.floor(T * 12) % 2) spr(sp, 63 - sp.w - (e.boss ? 0 : 4) - le + wob, FLOOR - sp.h + 1 + (e.boss ? 0 : bob * -1) + (e.boss && bob && !wob ? 1 : 0), { white: flashE > 0, c: e.boss ? BY.boss[e.T % 8] : BY.foe[Sim.ZONES[e.T % 8].e[e.i]] });
-    const one = (q, lk, i, x, y) => pet(lk, x + jab(i), y, { squash: (bob + i) % 2 && !jab(i), eye: q.hp <= 0 || q.shy ? 'x' : q.hp / q.max < .25 ? 'x' : 'mad', mouth: q.hp <= 0 ? 'sad' : lungeP[i] > 0 ? 'open' : 'flat', swing: lungeP[i] > 0, noWeapon: q.hp <= 0, white: flashP[i] > 0 || superT > 0 && Math.floor(T * 14) % 2 });
+    const tx = 63 - sp.w / 2 - (e.boss ? 0 : 4), ty = FLOOR - sp.h / 2;
+    const one = (q, lk, i, x, y) => { const u = lk.weapon == null ? -1 : prog(q, i), L = Art.pets[lk.stage]; if (u >= 0 && lk.weapon === 4) y -= Math.sin(Math.min(1, u * 1.9) * Math.PI) * 14; if (u >= 0) moves.push(() => strike(lk, u, x + jab(i) + L.hand[0] - 2, y - L.s.h + 1 + L.hand[1], tx, ty, { ...(u >= .5 ? hitInfo[i] : {}), ally: i > 0 }));
+      pet(lk, x + jab(i), y, { squash: (bob + i) % 2 && !jab(i), eye: q.hp <= 0 || q.shy ? 'x' : q.hp / q.max < .25 ? 'x' : 'mad', mouth: q.hp <= 0 ? 'sad' : lungeP[i] > 0 ? 'open' : 'flat', noWeapon: q.hp <= 0 || u >= 0, white: flashP[i] > 0 || superT > 0 && Math.floor(T * 14) % 2 }); };
     // the family crowds in behind the leader, clear of the foe
     if (al[2]) one(al[2], al[2].look, 3, 17, FLOOR - 13);
     if (al[0]) one(al[0], al[0].look, 1, 6, FLOOR - 7);
     one(f.p, look, 0, al.length ? 20 : 3 + P.w / 2, FLOOR);
     if (al[1]) one(al[1], al[1].look, 2, 6, FLOOR + 2);
+    moves.reverse().forEach(m => m());
+    if (zapT > 0) { bolt(tx - 4, -OY, tx, ty, 'gold', 5); burst(tx, ty, 9, 8, 'gold'); }
+    if (stunT > 0 && !f.end) inked('gold', () => { for (let i = 0; i < 3; i++) { const a = T * 7 + i * 2.1; heart2(tx + Math.cos(a) * 9, FLOOR - sp.h - 2 + Math.sin(a) * 2); } });
     if (f.e.burnT > 0 || f.burnT > 0) inked('orange', () => { for (let i = 0; i < 3; i++) S(48 + i * 4, FLOOR - 4 - (T * 14 + i * 5) % 14, 2); });
     // fine overlay: names, bars
     const nm = e.n; tiny(nm, 126 - tinyw(nm), SY + 1); bar(66, SY + 8, 60, 6, e.hp / e.max, 'sRed');
@@ -359,6 +468,7 @@
     s.poops.forEach((x, i) => { const FLOOR = pooY(x); spr(Art.poop, x, FLOOR - 5, { c: 'poo' }); const w = Math.floor(T * 3 + i) % 4; S(x + 1 + (w % 2), FLOOR - 8 - (w >> 1), 2); S(x + 5 - (w % 2), FLOOR - 9 - (w >> 1), 2); });
     let [eye, mouth] = mood3(), y = FLOOR, x = 32, sq = Math.floor(T * 2) % 2, white = false;
     if (act) {
+      if (act.k === 'dance') return danceScene(look, act.a);
       const a = act, p = a.a / a.d, who = a.pid && Sim.byId(s, a.pid) || s, lk = who === s ? look : Sim.look(who, s); x = 32;
       if (['eat', 'cheer', 'cuddle', 'ball'].includes(a.k) && others().length) { crowd([53, 45, 57, 40, 50], a.k === 'eat' ? { eye: 'open', mouth: Math.floor(T * 6 + 1) % 2 ? 'open' : 'flat' } : { eye: 'happy', jump: 1 }); x = a.k === 'eat' ? 28 : 24; }
       if (a.k === 'eat') { const f = Art.food[a.f], n = Math.floor(p * 4); mouth = Math.floor(T * 6) % 2 ? 'open' : 'flat'; const c = { ...f, d: f.d.map((v, i) => (i % f.w) > f.w - 1 - n * f.w / 4 ? 0 : v) }; spr(c, 6, FLOOR - f.h + 1, { c: BY.food[a.f] }); x = 28; }
@@ -519,7 +629,7 @@
     if (replay) { replay = null; fx = []; return; }
     if (game && (y < 21 || y > 159 + D || (x > 112 && y < SY + 14 && y >= SY))) { game = null; msgT = 0; snd.tick(); if (y >= 21 && y <= 159 + D) return; }
     if (game) { const g = game, a = x / 2, b = (y - SB) / 2; if (g.k === 'bath') { scrub(5); snd.tick(); } else if (g.k === 'dream') { const o = dreamNear(a, b, 8); if (o) dreamPop(o); } else if (g.k === 'smash') smashHit(); else if (g.k === 'dodge') { g.x = clamp(g.x + (x > W / 2 ? 1 : -1), 0, 4); snd.tick(); } else if (g.k === 'echo') { if (b > 26 && b < 50) echoPress(clamp(Math.floor(a / 21.4), 0, 2)); } else if (g.k === 'patch') { const [u, v] = spots()[g.n]; if (Math.hypot(u - a, v - b) < 8) patch(); } return; }
-    if (act) return;
+    if (act) { if (act.k === 'dance' && act.a > .5) act = null; return; }
     if (y < 21) return choose(clamp(x / CW | 0, 0, 4)); if (y > 159 + D) return choose(5 + clamp(x / CW | 0, 0, 4)); sel = -1;
     if (y >= 134 + D && y < 149 + D) return choose([0, 1, 3, 4][clamp(x / 32 | 0, 0, 3)]);
     if (y >= SY && y < SY + SH * 2) { if (s.mode === 'home') { const a = x / 2, b = (y - SB) / 2, i = s.poops.findIndex(p => a >= p - 3 && a <= p + 9 && b > pooY(p) - 13 && b < pooY(p) + 5); if (i >= 0) { s.poops.splice(i, 1); s.clean = Math.min(100, s.clean + 2); s.mood = Math.min(100, s.mood + 1); snd.ok(); say(s.poops.length ? `Scooped! ${s.poops.length} left` : 'All clean!'); return save(); } } poke(); }
@@ -569,7 +679,7 @@
   }
   const onEvQuiet = e => { if (e.k === 'dead') bury(); };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) save();
+    if (document.hidden) { stopTune(); save(); }
     else if (s) { const o = load(KEY, null); if (o && o.t > s.t) s = Sim.migrate(o); if (s.mode === 'dead') scr = 'dead'; else catchUp(); last = 0; }
   });
   addEventListener('pagehide', save); setInterval(() => { if (!document.hidden) save(); }, 10000);
@@ -621,7 +731,8 @@
     requestAnimationFrame(frame); const dt = last ? Math.min(.1, (ms - last) / 1000) : .016; last = ms; T += dt; buf.fill(0); mask.fill(0); sc.fill(0); scene = null; night = false; ci = 0; ps = 0;
     if (!s) { ctext('Scrapling', 60); const i = Math.floor(T * 4) % 2; setScene('house', 0); shx = i; spr(Art.pets.egg.s, 26, 26); shx = 0; return flush(dt); }
     if (Date.now() - s.t > 5 * 60000 && s.mode !== 'dead') catchUp(); else Sim.advance(s, Date.now(), busy(), onEv);
-    msgT -= dt; shake -= dt; for (let i = 0; i < 4; i++) { flashP[i] -= dt; lungeP[i] -= dt; } flashE -= dt; lungeE -= dt; hop -= dt; superT -= dt; sweetT -= dt; winding -= dt;
+    msgT -= dt; shake -= dt; for (let i = 0; i < 4; i++) { flashP[i] -= dt; lungeP[i] -= dt; } flashE -= dt; lungeE -= dt; hop -= dt; superT -= dt; zapT -= dt; stunT -= dt; sweetT -= dt; winding -= dt;
+    if (tune && !(act && act.k === 'dance')) stopTune();
     if (act && (act.a += dt) > act.d) { if (act.k === 'sweep') { s.poops = []; s.mood = Math.min(100, s.mood + 3); save(); } act = null; }
     if (replay) { const f = replay.f; replay.acc += dt; while (replay && replay.acc > Sim.STEP) { replay.acc -= Sim.STEP; Sim.stepFight(f, e => onEv(e, true)); } if (f.end && (replay.end += dt) > 2) { replay = null; fx = []; } }
     if (scr === 'main' && !game && !act && !replay && !dlg.open) {
@@ -651,7 +762,7 @@
   // ---------- go
   size(); s = load(KEY, null); if (s && s.v !== 1) s = null; if (s) { askSex = !s.sex && s.mode !== 'dead'; if (!s.sex) s.sex = 'f'; Sim.migrate(s); }
   if (s) { if (s.mode === 'dead') scr = 'dead'; else catchUp(); } else naming();
-  window.Scrapling = { get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
+  window.Scrapling = { get tune() { return tune; }, get act() { return act; }, get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();

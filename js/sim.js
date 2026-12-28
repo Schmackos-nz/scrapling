@@ -35,7 +35,25 @@ const Sim = (() => {
     { slot: 'armour', k: 4, n: 'Yeti Cloak', fx: { dodge: 0.15 }, cf: { rest: 0.4, mood: 0.3 } },
     { slot: 'weapon', k: 2, n: 'Dragon Tooth', fx: { burn: 0.6, crit: 0.15 }, cf: { mend: 0.4 } },
     { slot: 'hat', k: 3, n: 'Hat of Nothing', fx: { multi: 0.3, speed: 0.25 }, cf: { fed: 0.35, clean: 0.35 } }];
-  const FX = { crit: [0.08, 'crit chance'], leech: [0.05, 'life steal'], speed: [0.1, 'attack speed'], thorns: [0.2, 'thorns'], burn: [0.18, 'burn'], multi: [0.1, 'double hit'], dodge: [0.05, 'dodge'] };
+  // Rolled stats: [size, name]. Which ones an item can roll depends on its slot.
+  const FX = { speed: [0.1, 'Atk speed'], leech: [0.04, 'Life steal'], crit: [0.08, 'Crit chance'], multi: [0.1, 'Double hit'], burn: [0.18, 'Burn'], dodge: [0.05, 'Dodge'], thorns: [0.2, 'Thorns'], block: [0.06, 'Block'], regen: [0.003, 'Healing'] };
+  const POOL = { weapon: ['speed', 'leech', 'crit', 'multi', 'burn'], armour: ['dodge', 'thorns', 'block', 'regen'], hat: ['crit', 'speed', 'dodge', 'thorns'], charm: ['speed', 'leech', 'crit', 'multi', 'burn', 'dodge', 'thorns'] };
+  // Unique powers, each tied to a particular kind of item.
+  const pct = v => Math.round(v * 100) + '%';
+  const UNI = {
+    edge: ['Razor edge', v => `Crits hit ${pct(v)} harder`], exec: ['Executioner', v => `+${pct(v)} damage to weakened foes`], stun: ['Dizzy blow', v => `${pct(v)} chance to stun`],
+    opener: ['First strike', v => `Opening hit deals +${pct(v)}`], zap: ['Lightning', v => `${pct(v)} chance to zap as well`], feast: ['Feast', v => `Heals ${pct(v)} after a win`], luck: ['Lucky', v => `+${pct(v)} chance of loot`],
+    block: ['Block', v => `${pct(v)} chance to shrug off most of a hit`], guard: ['Bulwark', v => `Big boss attacks hurt ${pct(v)} less`], counter: ['Riposte', v => `Dodging hits back for ${pct(v)}`], rage: ['Hot temper', v => `Super hit charges ${pct(v)} faster`],
+    regen: ['Bloom', v => `Heals ${(v * 100).toFixed(1)}% a second in fights`], greed: ['Greedy', v => `+${pct(v)} coins from fights`], save: ['Guardian', () => 'Survives one deadly hit per fight']
+  };
+  // What every item of a kind has, whatever its rarity: [multiplier on its main stat, basics, unique power, its size].
+  const KIND = {
+    weapon: [[0.9, { speed: 0.2, leech: 0.01 }, 'luck', 0.15], [0.95, { speed: 0.1, leech: 0.03 }, 'feast', 0.08], [1.08, { speed: -0.05, leech: 0.02, crit: 0.08 }, 'edge', 0.3], [1.12, { speed: -0.1, leech: 0.03 }, 'exec', 0.35], [1.3, { speed: -0.22, leech: 0.01 }, 'stun', 0.15], [1, { speed: 0.05, leech: 0.02 }, 'opener', 1.5], [0.85, { speed: 0.08, leech: 0.04 }, 'zap', 0.2]],
+    armour: [[0.9, { dodge: 0.04 }, 'regen', 0.004], [1, { dodge: 0.05 }, 'rage', 0.25], [1.15, { dodge: 0.02 }, 'block', 0.12], [1.35, { dodge: 0.01 }, 'guard', 0.3], [0.85, { dodge: 0.08 }, 'counter', 0.8]],
+    hat: [[1.1, { crit: 0.01 }, 'guard', 0.15], [1, { crit: 0.03 }, 'luck', 0.12], [1, { crit: 0.02, thorns: 0.1 }, 'rage', 0.3], [0.9, { crit: 0.03 }, 'zap', 0.1], [1, { crit: 0.02 }, 'regen', 0.003], [1, { crit: 0.04 }, 'greed', 0.25]],
+    charm: [[1, { leech: 0.01 }, 'stun', 0.06], [1, { burn: 0.1 }, 'feast', 0.06], [1, {}, 'save', 1], [1, { dodge: 0.03 }, 'counter', 0.4], [1.1, { leech: 0.01 }, 'feast', 0.1], [1, { crit: 0.04 }, 'greed', 0.15]]
+  };
+  const MAIN = { weapon: 'atk', armour: 'def', hat: 'hp', charm: 'hp' };
   const CF = { fed: 'slower hunger', clean: 'stays cleaner', mood: 'stays happier', rest: 'more stamina', mend: 'faster healing', tidy: 'less poop' };
   const FOOD = {
     gruel: { n: 'Gruel', fed: 30, mood: -4, d: 'Free. Tastes free.' },
@@ -51,7 +69,7 @@ const Sim = (() => {
     pants: { g: 'clean', n: 'Spare pants', cost: 15, d: 'Changed at once after an accident' },
     robot: { g: 'clean', n: 'Sweeper robot', cost: 900, one: 1, d: 'Clears a poop every 40 min' },
     ball: { g: 'toys', n: 'Bouncy ball', cost: 80, one: 1, cf: { mood: 0.1 }, d: 'Stays happier. Play catch!' },
-    music: { g: 'toys', n: 'Music box', cost: 350, one: 1, cf: { mood: 0.12 }, d: 'Stays happier. Have a dance!' },
+    music: { g: 'toys', n: 'Music box', cost: 350, one: 1, cf: { mood: 0.12 }, d: 'Stays happier. Put it on and dance!' },
     telly: { g: 'toys', n: 'Telly', cost: 1500, one: 1, cf: { mood: 0.18 }, d: 'Stays much happier' },
     bed: { g: 'home', n: 'Feather bed', cost: 500, one: 1, cf: { rest: 0.15 }, d: 'Sleeps 40% faster' },
     fridge: { g: 'home', n: 'Fridge', cost: 1000, one: 1, cf: { fed: 0.18 }, d: 'Everyone gets hungry slower' },
@@ -85,7 +103,7 @@ const Sim = (() => {
   // Fills in anything an older save lacks.
   function migrate(s) {
     const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0,
-      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, began: s.born };
+      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, began: s.born };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
     return s;
   }
@@ -113,28 +131,37 @@ const Sim = (() => {
     if (k === 'mood' || k === 'clean') v += s.house * 0.06;
     return Math.min(0.75, v);
   }
+  // An item's full card: damage, armour, health and every bonus, with upgrades counted in.
+  const cards = new WeakMap();
+  function sheet(i) {
+    const c = cards.get(i); if (c && c.up === i.up) return c.v;
+    const [m, basic, uni, size] = KIND[i.slot][i.k], u = upm(i), g = 1 + 0.2 * i.r, v = { atk: i.atk * u, hp: i.hp * u, def: i.def * u, fx: { ...i.fx } }; v[MAIN[i.slot]] *= m;
+    for (const k in basic) v.fx[k] = (v.fx[k] || 0) + (basic[k] > 0 ? basic[k] * g : basic[k]);
+    v.fx[uni] = (v.fx[uni] || 0) + (uni === 'save' ? 1 : size * g); v.uni = uni;
+    cards.set(i, { up: i.up, v }); return v;
+  }
   const upm = i => Math.pow(1.13, i.up);
   function stats(s, gear, h) { // h: the household, when s is not its head
     h = h || s;
     gear = gear || s.gear;
     let atk = 5, hp = 40, def = 2;
-    const fx = { crit: 0.05, leech: 0, speed: 0, thorns: 0, burn: 0, multi: 0, dodge: 0.03 };
+    const fx = { crit: 0.05, leech: 0, speed: 0, thorns: 0, burn: 0, multi: 0, dodge: 0.03, edge: 0, exec: 0, stun: 0, opener: 0, zap: 0, feast: 0, luck: 0, block: 0, guard: 0, counter: 0, rage: 0, regen: 0, greed: 0, save: 0 };
     for (const sl of SLOTS) {
       const i = gear[sl]; if (!i) continue;
-      const u = upm(i); atk += i.atk * u; hp += i.hp * u; def += i.def * u;
-      for (const k in i.fx) fx[k] += i.fx[k];
+      const u = sheet(i); atk += u.atk; hp += u.hp; def += u.def;
+      for (const k in u.fx) fx[k] += u.fx[k];
     }
     const L = 1 + 0.05 * (s.lvl - 1);
     atk *= L * (1 + 0.025 * s.str); hp *= L * (1 + 0.03 * s.vit); def *= L;
     if (h.buff > h.t) atk *= 1.2;
     if (h.mood >= 80) atk *= 1.15; else if (h.mood < 30) atk *= 0.8;
-    fx.speed += 0.012 * s.agi; fx.dodge = Math.min(0.5, fx.dodge + 0.006 * s.agi); fx.crit = Math.min(0.8, fx.crit);
+    fx.speed += 0.012 * s.agi; fx.dodge = Math.min(0.5, fx.dodge + 0.006 * s.agi); fx.crit = Math.min(0.8, fx.crit); fx.speed = Math.max(-0.4, fx.speed); fx.block = Math.min(0.5, fx.block); fx.stun = Math.min(0.4, fx.stun); fx.guard = Math.min(0.7, fx.guard);
     return { atk, max: hp, def, ...fx };
   }
   function power(s, gear, h) {
     const p = stats(s, gear, h);
-    const off = p.atk * (1 + p.speed) * (1 + p.crit) * (1 + p.multi) * (1 + p.burn * 0.8);
-    const dfn = (p.max + p.def * 9) * (1 + p.leech * 3) * (1 + p.thorns * 0.25) / (1 - p.dodge);
+    const off = p.atk * (1 + p.speed) * (1 + p.crit) * (1 + p.multi) * (1 + p.burn * 0.8) * (1 + p.crit * p.edge) * (1 + p.exec * 0.35) * (1 + p.zap * 1.2) * (1 + p.opener * 0.08) * (1 + p.rage * 0.08);
+    const dfn = (p.max + p.def * 9) * (1 + p.leech * 3) * (1 + p.thorns * 0.25) / (1 - p.dodge) * (1 + p.stun * 0.7) * (1 + p.block * 0.7) * (1 + p.guard * 0.15) * (1 + p.regen * 15) * (1 + p.counter * p.dodge) * (p.save ? 1.12 : 1) * (1 + p.feast * 0.3) * (1 + p.luck * 0.1) * (1 + p.greed * 0.1);
     return Math.sqrt(off * dfn);
   }
   const comfort = i => { let c = 0; for (const k in i.cf) c += i.cf[k]; return Math.round(c * 100); };
@@ -147,8 +174,8 @@ const Sim = (() => {
     const slot = sl || pick(SLOTS), k = Math.floor(rnd() * BASES[slot].length), m = Math.pow(G, T) * RMUL[r] * (0.9 + rnd() * 0.2);
     const it = { id: s.nid++, slot, k, T, r, up: 0, n: pick(ADJ[r]) + ' ' + BASES[slot][k], fx: {}, cf: {} };
     base(it, m);
-    const add = (o, keys, v) => { const c = keys.filter(x => !(x in o)); if (c.length) { const x = pick(c); o[x] = Math.round(v(x) * 100) / 100; } };
-    for (let i = 0; i < r + (slot === 'charm' ? 1 : 0); i++) add(it.fx, Object.keys(FX), x => FX[x][0] * (0.8 + rnd() * 0.5) * (1 + r * 0.15));
+    const add = (o, keys, v) => { const c = keys.filter(x => !(x in o)); if (c.length) { const x = pick(c); o[x] = Math.round(v(x) * 1000) / 1000; } };
+    for (let i = 0; i < r + (slot === 'charm' ? 1 : 0); i++) add(it.fx, POOL[slot], x => FX[x][0] * (0.8 + rnd() * 0.5) * (1 + r * 0.15));
     for (let i = 0; i < 1 + (r > 1) + (r > 3); i++) add(it.cf, Object.keys(CF), () => (0.1 + rnd() * 0.08) * (1 + r * 0.35));
     return it;
   }
@@ -211,16 +238,20 @@ const Sim = (() => {
     e.cd -= STEP;
     team.forEach((p, who) => {
       if (p.hp <= 0 || p.shy) return;
+      if (p.regen) p.hp = Math.min(p.max, p.hp + p.max * p.regen * STEP);
       p.cd -= STEP; if (p.cd > 0) return;
       p.cd += 1.25 / (1 + p.speed);
       const sup = f.rage >= 100; if (sup) f.rage = 0;
       const n = R() < p.multi ? 2 : 1;
       for (let i = 0; i < n; i++) {
-        const cr = R() < p.crit, d = p.atk * (0.85 + R() * 0.3) * (cr ? 2 : 1) * (sup ? 3 : 1);
+        const cr = R() < p.crit, d = p.atk * (0.85 + R() * 0.3) * (cr ? 2 * (1 + (p.edge || 0)) : 1) * (sup ? 3 : 1) * (p.opener && !p.hits ? 1 + p.opener : 1) * (p.exec && e.hp < e.max * 0.35 ? 1 + p.exec : 1);
+        p.hits = 1;
         hitE(d, { cr, sup, second: i, who }); p.hp = Math.min(p.max, p.hp + d * p.leech * 0.5);
       }
+      if (p.zap && R() < p.zap) hitE(p.atk * 1.2, { zap: 1, who });
+      if (p.stun && R() < p.stun && !(e.wind > 0)) { e.cd = Math.max(e.cd, 0) + 0.9; ev && ev({ k: 'stun' }); }
       if (p.burn) { f.burnT = 2.5; f.bd = p.atk * p.burn; }
-      if (!sup) f.rage = Math.min(100, f.rage + (who ? 2 : 6));
+      if (!sup) f.rage = Math.min(100, f.rage + (who ? 2 : 6) * (1 + (p.rage || 0)));
     });
     if (e.hp > 0) {
       let slam = false, strike = false;
@@ -233,9 +264,12 @@ const Sim = (() => {
       if (strike) {
         const up = team.filter(p => p.hp > 0 && !p.shy && !p.kid), p = up.length > 1 ? up[Math.floor(R() * up.length)] : up[0], who = team.indexOf(p);
         const dodge = p.dodge + (slam && t - f.cheerT < 1.2 ? 0.45 : 0);
-        if (R() < dodge) ev && ev({ k: 'dodge', slam, who });
+        if (R() < dodge) { ev && ev({ k: 'dodge', slam, who }); if (p.counter) hitE(p.atk * p.counter, { zap: 1, who }); }
         else {
           const a = e.atk * (0.85 + R() * 0.3) * (slam ? 2.4 : 1) * (t > 45 ? 1 + (t - 45) * 0.08 : 1); let d = a * a / (a + p.def);
+          if (slam && p.guard) d *= 1 - p.guard;
+          if (p.block && R() < p.block) { d *= 0.35; ev && ev({ k: 'block', who }); }
+          if (p.save && d >= p.hp) { p.save = 0; d = Math.max(0, p.hp - p.max * 0.15); p.hp = Math.max(p.hp, p.max * 0.15); ev && ev({ k: 'save', who }); }
           if (who && !slam) d = Math.min(d, p.max * 0.35);
           p.hp = Math.max(0, p.hp - d); f.rage = Math.min(100, f.rage + 8); ev && ev({ k: 'hitP', d, slam, who, ko: p.hp <= 0 });
           if (who && p.hp > 0 && p.hp < p.max * 0.36) p.shy = true; // a weakened relative steps back; only a boss slam can floor one. Children are shielded.
@@ -344,9 +378,10 @@ const Sim = (() => {
     s.rest = Math.max(0, s.rest - 0.35); s.clean = Math.max(0, s.clean - 0.12);
     ev && ev({ k: 'end', r: f.end, boss: e.boss });
     if (f.end === 'win') {
-      const L = NERVE[s.nerve].loot;
+      const L = NERVE[s.nerve].loot * (1 + (f.p.luck || 0));
+      for (const p of team) { const q = p === s ? f.p : (f.al || []).find(a => a.pid === p.pid); if (q && q.feast && p.hp > 0) p.hp = Math.min(q.max, p.hp + q.max * q.feast); }
       s.tot.kills++; s.mood = Math.min(100, s.mood + (e.boss ? 25 : 0.25)); s.kills[e.T] = (s.kills[e.T] || 0) + 1;
-      const c = Math.round((1 + rnd() * 2) * (1 + e.T * 0.6) * (e.boss ? 25 : e.elite ? 4 : 1)); s.coins += c; s.tot.coins += c;
+      const c = Math.round((1 + rnd() * 2) * (1 + e.T * 0.6) * (e.boss ? 25 : e.elite ? 4 : 1) * (1 + (f.p.greed || 0))); s.coins += c; s.tot.coins += c;
       const gx = 4 * Math.pow(1.45, e.T) * (e.boss ? 15 : e.elite ? 3 : 1);
       for (const p of folks(s)) { const with_ = team.includes(p); if (with_) p.kc++; xp(s, with_ ? gx : gx * 0.4, ev, p); }
       if (e.boss) {
@@ -436,7 +471,7 @@ const Sim = (() => {
       if (!unfit(s) && s.hp / max > 0.85) sendOut(s); else s.timer = 5;
     }
   }
-  const look = (s, h) => ({ stage: stage(s), sex: s.sex, fur: s.fur, mark: s.mark, old: elder(h || s, s), weapon: s.gear.weapon && s.gear.weapon.k, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
+  const look = (s, h) => ({ stage: stage(s), sex: s.sex, fur: s.fur, mark: s.mark, old: elder(h || s, s), weapon: s.gear.weapon && s.gear.weapon.k, wr: s.gear.weapon ? s.gear.weapon.r : 0, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
   const how = w => (w === 'battle' ? 'in ' : 'of ') + w;
   function hatch(s, k, ev) { k.egg = 0; k.born = s.t; k.hp = stats(k, null, s).max; note(s, `${k.name} hatched. It's a ${k.sex === 'm' ? 'boy' : 'girl'}!`); outfit(s); ev && ev({ k: 'born', p: k }); }
   function promote(s, p) {
@@ -526,6 +561,6 @@ const Sim = (() => {
     for (const p of folks(s)) { const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(p) - (p.str + p.agi + p.vit))); p[stat] += g; best = Math.max(best, g); }
     return best;
   }
-  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
+  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
