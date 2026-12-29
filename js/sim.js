@@ -105,6 +105,8 @@ const Sim = (() => {
     const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0,
       mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, began: s.born };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
+    // Partner, children and sweetheart need the newer fields too, not only the head of the house.
+    for (const p of [s, s.mate, ...s.kids, s.crush && s.crush.p, s.meet]) if (p) { if (!Number.isFinite(p.loo)) p.loo = 80; if (!Number.isFinite(p.going)) p.going = 0; if (!Number.isFinite(p.crit)) p.crit = 0; }
     return s;
   }
   const fullname = (s, sex) => { const used = [s, s.mate, ...s.kids, ...s.past.slice(-6).map(p => ({ name: p.n }))].filter(Boolean).map(p => p.name), f = NAMES[sex].filter(n => !used.includes(n)); return pick(f.length ? f : NAMES[sex]); };
@@ -405,7 +407,7 @@ const Sim = (() => {
 
   // Rooms in a row: living room, kitchen, bathroom, then a bedroom, garden and playroom as the house grows.
   const rooms = s => 3 + s.house;
-  const potty = s => { let n = 0; for (const p of folks(s)) if (p.loo < 75 && !p.going) { p.going = 30; n++; } return n; };
+  const potty = s => { let n = 0; for (const p of folks(s)) if (p.loo < 95 && !p.going) { p.going = 30; n++; } return n; };
 
   // ---- the world
   // The clock runs millions of steps when catching up, so comfort is re-added once a game minute and
@@ -438,7 +440,7 @@ const Sim = (() => {
     // nature calls
     const tidy = 1 - cfq(s, 'tidy');
     for (const p of all) if (!p.egg) {
-      if (p.going > 0) { p.going -= dt; if (p.going <= 0) { p.going = 0; p.loo = 100; ev && ev({ k: 'flush', p }); } continue; }
+      if (p.going > 0) { p.going -= dt; if (p.going < 4) p.loo = Math.min(100, p.loo + dt * 25); if (p.going <= 0) { p.going = 0; p.loo = 100; ev && ev({ k: 'flush', p }); } continue; }
       p.loo = Math.max(0, p.loo - h * 43 * slow * (p === s ? 1 : 0.5) * (s.fed > 0 ? 1 : 0.3) * tidy);
       const gone = away && (p === s || p.out && p.lvl >= 5), here = !gone && !asleep;
       if (grown(p)) { if (p.loo <= 8 && here) p.going = 30; } // grown-ups hold on, then go and find the toilet
@@ -482,7 +484,7 @@ const Sim = (() => {
       if (s.left > 0 && !(grown(s) && s.loo <= 5) && !unfit(s) && s.hp / max > NERVE[s.nerve].flee + 0.15) { s.mode = 'walk'; s.timer = 4; } else goHome(s);
     } else if (s.mode === 'back') { s.mode = 'home'; s.timer = s.lvl < 5 ? 25 : 60; }
     else if (s.mode === 'home') {
-      if (busy || s.going > 0) return;
+      if (busy || all.some(p => p.going > 0)) return; // nobody leaves while somebody is on the toilet
       if (s.rest < 14 && !s.sick) { s.mode = 'sleep'; return; }
       if (!unfit(s) && s.hp / max > 0.85) sendOut(s); else s.timer = 5;
     }

@@ -238,7 +238,7 @@
     wash: () => ({ title: 'Wash', rows: [
       R('Bath', () => { home(); game = { k: 'bath', p: 0, bub: [] }; msgT = 0; }, { sub: `Clean ${Math.round(s.clean)}%` + (s.own.soap ? `. Fancy soap x${s.own.soap}` : s.fresh > s.t ? '. Still fresh' : '') }),
       R('Change pants', () => { if (!s.soiled) { snd.no(); home(); return say('Those pants are fine'); } s.soiled = false; s.clean = Math.min(100, s.clean + 25); s.mood = Math.min(100, s.mood + 5); snd.ok(); start('change', 2); save(); }, { sub: s.soiled ? 'There was an accident!' : 'No accidents', alert: s.soiled }),
-      R('Potty break', () => { const n = Sim.potty(s); if (!n) { snd.no(); menu.err = 'Nobody needs to go'; return; } snd.ok(); home(); say('Everyone to the toilet!'); }, { sub: `Toilet ${Math.round(s.loo)}%. ${Sim.grown(s) ? 'Little ones need reminding' : 'Go now and avoid a mess'}`, alert: Sim.folks(s).some(p => !Sim.grown(p) && p.loo < 25) }),
+      R('Potty break', () => { const n = Sim.potty(s); if (!n) { snd.no(); menu.err = 'Nobody needs to go'; return; } snd.ok(); home(); look2 = 2; lookT = 5 + n * 6; say(n > 1 ? 'Everyone to the toilet!' : 'Off to the toilet!'); save(); }, { sub: `Toilet ${Math.round(s.loo)}%. ${Sim.grown(s) ? 'Little ones need reminding' : 'Go now and avoid a mess'}`, alert: Sim.folks(s).some(p => !Sim.grown(p) && p.loo < 25) }),
       R('Sweep the floor', () => { if (!s.poops.length) { snd.no(); home(); return say('Already spotless'); } start('sweep', 1.6); snd.ok(); }, { sub: s.poops.length ? `${s.poops.length} to clear. Or tap them` : 'Nothing to clear', alert: s.poops.length > 2 })] }),
     nurse: () => { const F = Sim.folks(s), bad = F.filter(p => p.hurt === 1), rec = F.filter(p => p.hurt === 2), now = Sim.needsNurse(s), st = bad.length ? bad.map(p => p.crit ? `${p.name} is CRITICAL: ${p.crit} more round${p.crit > 1 ? 's' : ''} of nursing needed.` : `${p.name} is badly hurt! Bandage now.`).join(' ') : s.sick ? `${s.name} is ill. Give medicine.` : rec.length ? rec.map(p => `${p.name} is recovering: ${Math.max(1, Math.ceil(p.heal / 60))} min left.`).join(' ') : F.length > 1 ? 'Everyone is healthy.' : 'Healthy.', low = F.some(p => p.hp < Sim.stats(p, null, s).max * .95); const wait = Math.ceil((s.bandage - s.t) / 60000);
       return { title: 'Nurse', rows: [...Tx(st + (s.peril > 1 ? ` Danger ${Math.round(s.peril)}%.` : '')),
@@ -422,7 +422,10 @@
   // Everybody potters around the whole house: walk somewhere, look about, move on. Nature's call comes first.
   function walkTo(p, dt, slow = 1) {
     const end = Sim.rooms(s) * 64; let w = wander.get(p.pid); if (!w) { const x = 20 + (p.pid * 29) % 40; wander.set(p.pid, w = { x, tx: x, wait: Math.random() * 3 }); }
-    if (p.going > 0) { w.tx = LOO; w.wait = 0; }
+    if (p.going > 0) { // one at a time: the first in line sits, the rest queue beside the tub and their turn waits
+      const at = Sim.folks(s).filter(q => q.going > 0).sort((a, b) => a.pid - b.pid).indexOf(p); w.tx = LOO - at * 13; w.wait = 0;
+      if (at) p.going = Math.max(p.going, 8); else if (Math.abs(w.x - LOO) < 1.5) p.going = Math.min(p.going, 4); else p.going = Math.max(p.going, 5);
+    }
     const d = w.tx - w.x, v = (p.going > 0 ? 26 : p.lvl < 5 ? 9 : 14) * slow * dt; w.moving = slow > 0 && Math.abs(d) > .5;
     if (w.moving) w.x += Math.sign(d) * Math.min(Math.abs(d), v);
     else if ((w.wait -= dt) <= 0) { const here = Math.floor(w.x / 64), n = Math.random() < .45 ? here : clamp(here + (Math.random() < .5 ? -1 : 1) * (Math.random() < .3 ? 2 : 1), 0, Sim.rooms(s) - 1); w.tx = clamp(n * 64 + 11 + Math.random() * 42, 11, end - 11); w.wait = 1.5 + Math.random() * 4; }
@@ -529,7 +532,7 @@
     }
     if (s.hurt) { pet(look, 32, FLOOR, { eye, mouth: 'sad', squash: Math.floor(T) % 2, noWeapon: 1 }); inked('blue', () => { srect(14, FLOOR - 3, 36, 4, 2); srect(14, FLOOR - 4, 36, 1, 3); }); spr(Art.plaster, 28, FLOOR - 14, { c: 'bone' }); crowd([56, 8, 50], { mouth: 'sad' }); if (s.hurt === 1 && Math.floor(T * 3) % 2) text('!', 62, SB + 6); return; }
     // potter about
-    const slow = s.sick ? .3 : 1, petX = wander.get(s.pid).x, gait = (p, y) => { const w = wander.get(p.pid); return y - (w && w.moving ? Math.floor(T * 7 + p.pid) % 2 : 0); }, sit = p => { const f = p === s ? FLOOR : depth(p); return seated(p) ? HZ - 1 : f; }, rest = others().filter(p => !p.egg), draw = p => { const h = p.hurt, x = walkTo(p, dt, h ? 0 : 1); pet(Sim.look(p, s), x, gait(p, sit(p)) - (hop > 0 ? Math.sin(hop / .5 * Math.PI) * 4 : 0), { eye: h === 1 ? 'x' : seated(p) ? 'closed' : hop > 0 ? 'happy' : (Math.floor(T * 2) + p.pid * 3) % 11 ? 'open' : 'closed', mouth: h ? 'sad' : 'smile', squash: Math.floor(T * 2 + p.pid) % 2, noWeapon: 1 }); if (h) spr(Art.plaster, x - 4, depth(p) - 9, { c: 'bone' }); };
+    const slow = s.sick ? .3 : 1, petX = wander.get(s.pid).x, gait = (p, y) => { const w = wander.get(p.pid); return y - (w && w.moving ? Math.floor(T * 7 + p.pid) % 2 : 0); }, sit = p => { const f = p === s ? FLOOR : depth(p); return seated(p) ? HZ - 1 : f; }, rest = others().filter(p => !p.egg), draw = p => { const h = p.hurt, x = walkTo(p, dt, h && !p.going ? 0 : 1); pet(Sim.look(p, s), x, gait(p, sit(p)) - (hop > 0 ? Math.sin(hop / .5 * Math.PI) * 4 : 0), { eye: h === 1 ? 'x' : seated(p) ? 'closed' : hop > 0 ? 'happy' : (Math.floor(T * 2) + p.pid * 3) % 11 ? 'open' : 'closed', mouth: h ? 'sad' : 'smile', squash: Math.floor(T * 2 + p.pid) % 2, noWeapon: 1 }); if (h) spr(Art.plaster, x - 4, depth(p) - 9, { c: 'bone' }); };
     rest.sort((a, b) => depth(a) - depth(b)); const front = p => FRONT ? depth(p) > FLOOR : p.lvl < 5; rest.filter(p => !front(p)).forEach(draw);
     if (hop > 0) { y -= Math.sin(hop / .5 * Math.PI) * 6; eye = 'happy'; }
     y = gait(s, y - FLOOR + sit(s)); if (seated(s)) { eye = 'closed'; mouth = 'flat'; }
