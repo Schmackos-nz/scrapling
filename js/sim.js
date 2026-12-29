@@ -139,7 +139,7 @@ const Sim = (() => {
   // Fills in anything an older save lacks.
   function migrate(s) {
     const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: wild('fur'), mark: 0, kin: null, pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0,
-      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, friends: [], gang: '', visit: null, visT: 0, helpT: 0, pal: 0, cool: {}, joy: 70, began: s.born, doing: null, passT: 0, strT: 0, meetK: 'love', flirts: 0, flame: null, rival: null };
+      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, friends: [], gang: '', visit: null, visT: 0, helpT: 0, pal: 0, cool: {}, joy: 70, reel: [], door: null, doorT: s.t + H * 1000, robT: s.t + (3 + rnd() * 6) * 24 * H * 1000, law: null, bodies: [], post: [], gone: [], began: s.born, doing: null, passT: 0, strT: 0, meetK: 'love', flirts: 0, flame: null, rival: null };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
     s.tot.did = s.tot.did || 0;
     // Partner, children and sweetheart need the newer fields too, not only the head of the house.
@@ -160,6 +160,14 @@ const Sim = (() => {
   // Who goes out: the head, the mate and up to two youngsters who are big enough.
   const party = s => { const ok = p => p.out && !p.egg && !p.hurt && !p.going && p.lvl >= 5 && p.hp > stats(p, null, s).max * 0.5; return [s, ...(s.mate && ok(s.mate) ? [s.mate] : []), ...s.kids.filter(ok).slice(0, 2)]; };
   const note = (s, m) => { s.log.push({ t: s.t, m }); if (s.log.length > 60) s.log.shift(); };
+
+  // Noteworthy moments, kept so they can be watched again. w = how much it matters; the least important go first.
+  // ppl are the creatures in the scene; x can hold a fight snapshot (f, look, cheers, len) or an item.
+  function mark(s, k, w, m, ppl, x) {
+    s.reel.push({ t: s.t, k, w, m, l: ppl.filter(Boolean).slice(0, 4).map(p => p.stage ? p : look(p, s)), z: s.cur, ...x });
+    const fs = s.reel.filter(q => q.f); if (fs.length > 4) { const q = fs.reduce((a, b) => b.w - b.t / 2e7 < a.w - a.t / 2e7 ? a : b); delete q.f; delete q.cheers; }
+    if (s.reel.length > 18) { const v = q => q.w - (s.t - q.t) / (6 * H * 1000); s.reel.splice(s.reel.indexOf(s.reel.reduce((a, b) => v(b) < v(a) ? b : a)), 1); } // old news matters less
+  }
 
   // ---- stats
   // Household comfort: all of the head's gear, a third of everyone else's, plus furniture and the house.
@@ -232,7 +240,7 @@ const Sim = (() => {
   const rollRar = b => { const x = rnd() * 100; return x < 0.7 * b ? 4 : x < 4 * b ? 3 : x < 14 * b ? 2 : x < 40 * b ? 1 : 0; };
   function gain(s, it, ev) {
     s.tot.items++; s.loot = { t: s.t, r: it.r, slot: it.slot, n: it.n };
-    if (it.r >= 3) feelAll(s, 'excited', 25, `Found ${it.n}`); if (it.r >= 2) note(s, `Found ${it.n} (${RAR[it.r]})`);
+    if (it.r >= 3) feelAll(s, 'excited', 25, `Found ${it.n}`); if (it.r >= 3) mark(s, 'item', it.r, `Found ${it.n}`, [s], { it: { slot: it.slot, k: it.k, r: it.r } }); if (it.r >= 2) note(s, `Found ${it.n} (${RAR[it.r]})`);
     ev && ev({ k: 'loot', it });
     stash(s, it);
   }
@@ -361,7 +369,7 @@ const Sim = (() => {
       if (p.lvl === GROWN) p.form = p.slob / Math.max(1, p.awake) > 0.3 ? 'grub' : p.agi > p.str && p.agi >= p.vit ? 'dasher' : p.vit > p.str ? 'bulwark' : 'brute';
       p.hp = Math.max(f, 0.8) * stats(p, null, s).max;
       const b = stage(p); feel(p, 'proud', a !== b ? 40 : 3, a !== b ? 'Growing up' : 'Reached level ' + p.lvl); ev && ev({ k: 'level', evo: a !== b, p });
-      if (a !== b) note(s, `${p.name} ${p.lvl === GROWN ? 'is all grown up' : 'evolved'}! (level ${p.lvl})`); else if (p === s && p.lvl % 5 === 0) note(s, `${p.name} reached level ${p.lvl}`);
+      if (a !== b) mark(s, 'grow', p.lvl === GROWN ? 7 : 4, `${p.name} ${p.lvl === GROWN ? 'is all grown up' : 'evolved'}!`, [p]); if (a !== b) note(s, `${p.name} ${p.lvl === GROWN ? 'is all grown up' : 'evolved'}! (level ${p.lvl})`); else if (p === s && p.lvl % 5 === 0) note(s, `${p.name} reached level ${p.lvl}`);
     }
   }
 
@@ -401,13 +409,14 @@ const Sim = (() => {
     }
     for (const f of s.friends.slice()) {
       f.bond = Math.max(5, f.bond - h * 0.5);
-      if (s.t - f.p.born > f.p.life * 1000) { s.friends = s.friends.filter(q => q !== f); feel(s, 'grief', 20 + f.bond * 0.3, `Old friend ${f.p.name} died`); note(s, `Old friend ${f.p.name} died of old age`); ev && ev({ k: 'lostpal', p: f.p }); }
+      if (s.t - f.p.born > f.p.life * 1000) { s.friends = s.friends.filter(q => q !== f); feel(s, 'grief', 20 + f.bond * 0.3, `Old friend ${f.p.name} died`); note(s, `Old friend ${f.p.name} died of old age`); mark(s, 'pass', 7, `Old friend ${f.p.name} died`, [s]); ev && ev({ k: 'lostpal', p: f.p }); }
     }
     if (F.length > 1 && rnd() < h * 0.25) { // family life goes on while nobody is watching
       const a = pick(F), b = pick(F.filter(p => p !== a)), heat = (a.em.angry || 0) + (b.em.angry || 0) + (a.em.jealous || 0) + (b.em.jealous || 0); chatted(s, a, b, rnd() < 0.25 + heat / 300);
     }
     const kids = F.filter(p => s.kids.includes(p) && !grown(p)); if (kids.length > 1 && rnd() < h * 0.12) { const a = pick(kids), b = pick(kids.filter(p => p !== a)); feel(a, 'jealous', 35, `${b.name} gets more attention`); }
     s.joy = joyAll(s);
+    if (s.bodies.length) { for (const p of F) feel(p, 'worry', 30 * h, 'Bodies on the floor!'); s.clean = Math.max(0, s.clean - 12 * h); }
     // a good friend sometimes notices that somebody is lonely, and just turns up
     if (s.mode === 'home' && !s.visit && s.t >= s.visT && (s.em.lonely || 0) > 40 && rnd() < h * 0.6 && canHost(s) === '' && pals(s).some(f => f.bond >= 40)) invite(s, 'hang', ev, 1);
   }
@@ -434,16 +443,16 @@ const Sim = (() => {
   function bond(s, f, n) { f.bond = clamp(f.bond + (n > 0 ? n * tmul(s, 'bond') : n), 0, 100); }
   function befriend(s, p) {
     if (palOf(s, p.pid)) return; if (s.friends.length >= MAXPAL) s.friends.splice(s.friends.indexOf(s.friends.reduce((a, b) => b.bond < a.bond ? b : a)), 1);
-    s.friends.push({ p, bond: 20 * tmul(s, 'bond'), sore: 0 }); note(s, `${s.name} made friends with ${p.name}`);
+    s.friends.push({ p, bond: 20 * tmul(s, 'bond'), sore: 0 }); note(s, `${s.name} made friends with ${p.name}`); mark(s, 'pal', 5, `${s.name} made friends with ${p.name}`, [s, p]);
     if (s.friends.length === 2 && !s.gang) { s.gang = `The ${pick(GANG[0])} ${pick(GANG[1])}`; note(s, `${s.name} and friends are now ${s.gang}!`); }
   }
   // Friends grow up alongside you.
   function growPal(s, p) { const l = Math.max(p.lvl, s.lvl - 2); if (l !== p.lvl) { p.lvl = l; const c = Math.floor(trainCap(p) / 3 * 0.6); p.str = p.agi = p.vit = c; p.hp = stats(p, null, s).max; } }
-  function fallOut(s, f) { f.sore = 1; bond(s, f, -10); feel(s, 'angry', 30, `Fell out with ${f.p.name}`); note(s, `${s.name} fell out with ${f.p.name}`); }
-  function makeUp(s, f) { f.sore = 0; bond(s, f, 12); feel(s, 'angry', -40); feel(s, 'loved', 20, `Made up with ${f.p.name}`); s.mood = Math.min(100, s.mood + 8); note(s, `${s.name} and ${f.p.name} made up`); }
+  function fallOut(s, f) { f.sore = 1; bond(s, f, -10); feel(s, 'angry', 30, `Fell out with ${f.p.name}`); note(s, `${s.name} fell out with ${f.p.name}`); mark(s, 'row', 5, `${s.name} fell out with ${f.p.name}`, [s, f.p]); }
+  function makeUp(s, f) { f.sore = 0; bond(s, f, 12); feel(s, 'angry', -40); feel(s, 'loved', 20, `Made up with ${f.p.name}`); s.mood = Math.min(100, s.mood + 8); note(s, `${s.name} and ${f.p.name} made up`); mark(s, 'peace', 4, `${s.name} and ${f.p.name} made up`, [s, f.p]); }
   // Having friends round. [name, cost, what it does, extra needs it helps]
   const PARTY = { hang: ['Hang out', 0, 'Cures loneliness'], games: ['Games night', 15, 'Lots of fun, cools tempers', { mood: 30 }], feast: ['Dinner party', 40, 'Feeds everyone too', { fed: 45, mood: 12 }], sleep: ['Cosy film night', 20, 'Restful, calms worries', { rest: 25, mood: 15 }] };
-  const canHost = s => !pals(s).length ? 'No friends to invite yet' : s.mode !== 'home' ? (s.mode === 'sleep' ? 'Asleep' : 'Nobody is home') : s.hurt || s.sick ? 'Not well enough' : s.visit ? 'Friends are already here' : s.t < s.visT ? `Friends are busy for ${Math.ceil((s.visT - s.t) / 60000)} min` : '';
+  const canHost = s => !pals(s).length ? 'No friends to invite yet' : s.mode !== 'home' ? (s.mode === 'sleep' ? 'Asleep' : 'Nobody is home') : s.hurt || s.sick ? 'Not well enough' : s.visit ? 'Friends are already here' : s.bodies.length ? 'Not with bodies on the floor!' : s.door ? 'Someone is at the door' : s.t < s.visT ? `Friends are busy for ${Math.ceil((s.visT - s.t) / 60000)} min` : '';
   function invite(s, k, ev, self) {
     const no = canHost(s), c = PARTY[k][1]; if (no) return no; if (s.coins < c) return 'Not enough coins'; s.coins -= c;
     const g = pals(s).sort((a, b) => b.bond - a.bond).slice(0, self ? 1 : 3); g.forEach(f => growPal(s, f.p)); s.visit = { k, end: s.t + 150000, ids: g.map(f => f.p.pid) }; s.visT = s.t + 120 * 60000; ev && ev({ k: 'visit', who: g.map(f => f.p.name), self }); return '';
@@ -452,7 +461,7 @@ const Sim = (() => {
     const v = s.visit, g = v.ids.map(i => palOf(s, i)).filter(Boolean), full = s.t >= v.end; s.visit = null; if (!full || !g.length) return;
     for (const f of g) bond(s, f, 12); const X = PARTY[v.k][3] || {}, nm = g.length > 1 ? 'friends' : g[0].p.name; for (const k in X) s[k] = Math.min(100, s[k] + X[k]); s.mood = Math.min(100, s.mood + 10);
     for (const p of folks(s)) { feel(p, 'lonely', p === s ? -70 : -45); feel(p, 'excited', 25, `Had ${nm} round`); feel(p, 'grief', -8); if (v.k === 'games') feel(p, 'angry', -40); if (v.k === 'sleep') feel(p, 'worry', -40); xp(s, gx(s.cur) * 1.5, ev, p); }
-    note(s, `${s.name} had ${g.map(f => f.p.name).join(', ')} round`); if (v.k !== 'hang' && rnd() < 0.4) s.clean = Math.max(0, s.clean - 12); ev && ev({ k: 'bye' });
+    note(s, `${s.name} had ${g.map(f => f.p.name).join(', ')} round`); mark(s, 'visit', 3, `${g.map(f => f.p.name).join(', ')} came round`, [s, ...g.map(f => f.p)]); if (v.k !== 'hang' && rnd() < 0.4) s.clean = Math.max(0, s.clean - 12); ev && ev({ k: 'bye' });
   }
   // A good friend can help out when things go wrong. It costs a little friendship.
   const FAVOUR = { food: ['Bring some dinner', 'Feeds everyone'], tidy: ['Help clean up', 'Washes and sweeps'], nurse: ['Help with nursing', 'One round of bandages, right away'], listen: ['Lend an ear', 'Eases worry, grief and anger'] };
@@ -484,7 +493,7 @@ const Sim = (() => {
   function endMeet(s, ev) {
     const p = s.meet, k = s.meetK, say = t => ev && ev({ k: 'met', how: k, p, t }), all = n => { for (const q of folks(s)) xp(s, gx(s.cur) * n, ev, q); }; s.meet = null;
     const f = palOf(s, p.pid);
-    if (k === 'love') { s.crush = { p, love: f ? 35 : 10, n: 0 }; feel(s, 'excited', 50, `Fell for ${p.name}`); if (f) { s.friends = s.friends.filter(q => q !== f); s.flame = null; s.flirts = 0; s.dateT = s.t + 15 * 60000; note(s, `${s.name} fell in love with old friend ${p.name}!`); ev && ev({ k: 'crush', p, pal: 1 }); return goHome(s); } s.flame = null; s.flirts = 0; s.dateT = s.t + 15 * 60000; note(s, `${s.name} met ${p.name}. Sparks flew!`); ev && ev({ k: 'crush', p }); return goHome(s); }
+    if (k === 'love') { s.crush = { p, love: f ? 35 : 10, n: 0 }; feel(s, 'excited', 50, `Fell for ${p.name}`); mark(s, 'crush', 8, `${s.name} fell for ${f ? 'old friend ' : ''}${p.name}`, [s, p]); if (f) { s.friends = s.friends.filter(q => q !== f); s.flame = null; s.flirts = 0; s.dateT = s.t + 15 * 60000; note(s, `${s.name} fell in love with old friend ${p.name}!`); ev && ev({ k: 'crush', p, pal: 1 }); return goHome(s); } s.flame = null; s.flirts = 0; s.dateT = s.t + 15 * 60000; note(s, `${s.name} met ${p.name}. Sparks flew!`); ev && ev({ k: 'crush', p }); return goHome(s); }
     if (k === 'hate') {
       if (rnd() < 0.75) { note(s, `${s.name} picked a fight with ${p.name}`); return startFight(s, { ...enemy(s.cur, false, true), n: p.name, riv: look(p, s) }, ev); }
       all(0.5); s.mood = Math.max(0, s.mood - 3); if (rnd() < 0.3) { s.rival = null; befriend(s, p); feel(s, 'angry', -20); say(`${s.name} and ${p.name} made peace. Friends!`); } else { feel(s, 'angry', 12, `${p.name} was rude`); say(`${p.name} stormed off!`); }
@@ -528,7 +537,7 @@ const Sim = (() => {
     ev && ev({ k: 'did', d: k, t }); onward(s);
   }
   function startFight(s, e, ev) {
-    s.fight = makeFight(s, e); s.mode = 'fight'; if (e.boss) s.snap = { f: JSON.parse(JSON.stringify(s.fight)), look: look(s, s) };
+    s.fight = makeFight(s, e); s.mode = 'fight'; if (e.boss || e.rob) s.snap = { f: JSON.parse(JSON.stringify(s.fight)), look: look(s, s) };
     ev && ev({ k: 'meet', boss: e.boss });
   }
   // What next: carry on, or turn back when tired, hurt, needing the toilet or done for the day.
@@ -543,12 +552,12 @@ const Sim = (() => {
     const c = s.crush, g = 14 + rnd() * 8 + (s.mood > 70 ? 6 : 0) + (s.gift ? 14 : 0); c.love = Math.min(100, c.love + g); c.n++; s.mood = Math.min(100, s.mood + 20); feel(s, 'loved', 40, `A date with ${c.p.name}`); feel(s, 'lonely', -40);
     ev && ev({ k: 'dated', love: c.love });
     if (c.love >= 100) {
-      s.mate = c.p; s.crush = null; s.eggT = 4 * H; note(s, `${s.mate.name} moved in with ${s.name}!`); feel(s, 'loved', 70, `${s.mate.name} moved in`); feel(s.mate, 'loved', 70, `Moved in with ${s.name}`); makeRoom(s); outfit(s); ev && ev({ k: 'mate', p: s.mate });
+      s.mate = c.p; s.crush = null; s.eggT = 4 * H; note(s, `${s.mate.name} moved in with ${s.name}!`); mark(s, 'mate', 9, `${s.mate.name} moved in with ${s.name}`, [s, s.mate]); feel(s, 'loved', 70, `${s.mate.name} moved in`); feel(s.mate, 'loved', 70, `Moved in with ${s.name}`); makeRoom(s); outfit(s); ev && ev({ k: 'mate', p: s.mate });
     } else if (c.n === 1) note(s, `${s.name} had a first date with ${c.p.name}`);
     goHome(s);
   }
   function leave(s, p) { // a grown child or sibling sets up on their own
-    const v = Math.round(40 * Math.pow(1.35, s.zone)); s.kids = s.kids.filter(k => k !== p); s.coins += v; note(s, `${p.name} moved out and left you $${fmt(v)}`);
+    const v = Math.round(40 * Math.pow(1.35, s.zone)); s.kids = s.kids.filter(k => k !== p); s.coins += v; note(s, `${p.name} moved out and left you $${fmt(v)}`); mark(s, 'leave', 6, `${p.name} moved out and left you $${fmt(v)}`, [s, p]); s.gone.push(p.name); if (s.gone.length > 4) s.gone.shift();
     for (const sl of SLOTS) if (p.gear[sl]) stash(s, p.gear[sl]); return v;
   }
   function makeRoom(s) { if (s.kids.some(k => mine(s, k))) return; while (room(s) < 1) { const k = s.kids.filter(k => !k.egg && grown(k)).sort((a, b) => a.born - b.born)[0]; if (!k) return; leave(s, k); } }
@@ -557,7 +566,7 @@ const Sim = (() => {
   function layEgg(s, ev) {
     const a = s, b = s.mate, q = inherit(a, b), av = k => Math.round((a[k] * q.lean + b[k] * (1 - q.lean)) * 0.4), o = { str: av('str'), agi: av('agi'), vit: av('vit') };
     const k = person(s, { ...o, inh: o.str + o.agi + o.vit, egg: s.t + H * 1000, gen: Math.max(a.gen, b.gen) + 1, hid: q.hid, kin: q.kin, pa: [a.pid, b.pid], trait: rnd() < 0.5 ? pick([a, b]).trait : Math.floor(rnd() * TRAITS.length) }); dress(k, q.g);
-    s.kids.push(k); s.eggT = 12 * H; note(s, `${s.name} and ${b.name} have an egg!`); ev && ev({ k: 'egg' });
+    s.kids.push(k); s.eggT = 12 * H; note(s, `${s.name} and ${b.name} have an egg!`); mark(s, 'egg', 5, `${s.name} and ${b.name} have an egg!`, [s, b]); ev && ev({ k: 'egg' });
   }
   const CRIT = 3; // rounds of nursing a critical pet needs before it can start to recover
   const needsNurse = s => folks(s).some(p => p.hurt === 1 && (!p.crit || p.crit === CRIT || s.t >= s.bandage));
@@ -568,14 +577,17 @@ const Sim = (() => {
     s.tot.downs++; const kid = s.kids.includes(p) && !grown(p); p.hp = 0;
     if (!kid && rnd() < (elder(s, p) ? 0.12 : 0.03)) {
       if (folks(s).length > 1 && rnd() < 0.5) return true;
-      p.hurt = 1; p.heal = 0; p.wound = 0; p.crit = CRIT; feelAll(s, 'worry', 30, `Nearly lost ${p.name}`); note(s, `${p.name} barely escaped ${e.n}. Critical! Needs lots of nursing`); return false;
+      p.hurt = 1; p.heal = 0; p.wound = 0; p.crit = CRIT; feelAll(s, 'worry', 30, `Nearly lost ${p.name}`); mark(s, 'hurt', 8, `${p.name} nearly died fighting ${e.n}`, [p]); note(s, `${p.name} barely escaped ${e.n}. Critical! Needs lots of nursing`); return false;
     }
     p.hurt = kid ? 2 : 1; p.heal = kid ? 1500 : 0; p.wound = 0; note(s, kid ? `${p.name} got knocked about by ${e.n}` : `${p.name} was badly hurt by ${e.n}. Needs nursing!`); return false;
   }
   function endFight(s, ev) {
     const f = s.fight, e = f.e, team = [s], fell = []; s.hp = Math.max(0, f.p.hp); if (s.hp <= 0) fell.push(s);
     for (const a of f.al || []) { const p = byId(s, a.pid); if (!p) continue; team.push(p); p.hp = Math.max(0, a.hp); if (p.hp <= 0) fell.push(p); }
-    if (e.boss && s.snap) { s.replay = { ...s.snap, cheers: f.cheers, end: f.end, t: s.t }; s.snap = null; }
+    if (s.snap) {
+      if (e.boss) s.replay = { ...s.snap, cheers: f.cheers, end: f.end, t: s.t };
+      const won = f.end === 'win'; mark(s, e.rob ? 'rob' : 'boss', e.rob ? 9.5 : won ? 6 : 7, e.rob ? (won ? `${s.name} fought off ${e.rob > 1 ? e.rob + ' robbers' : 'a robber'}!` : 'Robbers broke in and got away') : `${s.name} ${won ? 'beat' : 'lost to'} ${e.n}`, [s], { ...s.snap, cheers: f.cheers, len: f.tick * STEP }); s.snap = null;
+    }
     s.rest = Math.max(0, s.rest - 0.35); s.clean = Math.max(0, s.clean - 0.12);
     ev && ev({ k: 'end', r: f.end, boss: e.boss });
     if (e.boss && f.end === 'win') for (const p of folks(s)) feel(p, 'proud', team.includes(p) ? 55 : 25, `Beat ${e.n}`);
@@ -602,7 +614,7 @@ const Sim = (() => {
       if (e.boss) s.kills[e.T] = Math.floor(need(e.T) * 0.6);
       goHome(s);
     }
-    s.fight = null;
+    s.fight = null; if (e.rob) return endRob(s, f, fell, ev);
     if (e.riv) { // a scrap between scraplings bruises pride more than bones
       for (const p of fell) p.hp = stats(p, null, s).max * 0.15; note(s, `${s.name} ${f.end === 'win' ? 'won a scrap with' : f.end === 'flee' ? 'ran from' : 'lost a scrap with'} ${e.n}`); return;
     }
@@ -614,17 +626,110 @@ const Sim = (() => {
   const rooms = s => 3 + s.house;
   const potty = s => { let n = 0; for (const p of folks(s)) if (p.loo < 95 && !p.going) { p.going = 30; n++; } return n; };
 
+  // ---- somebody at the door. Every few hours while the family is at home. Unanswered callers sort themselves out.
+  const caller = (s, x) => { const p = person(s, { lvl: 24, form: pick(['brute', 'dasher', 'bulwark']) }), l = look(p, s); return { name: p.name, look: { ...l, ...x } }; };
+  const CALL = { mail: [32, 'red'], seller: [26, 'purple'], courier: [20, 'wood'], neighbour: [12, null], charity: [10, 'green'] };
+  const treat = (s, big) => { const x = rnd(); return x < 0.3 ? { it: makeItem(s, Math.max(0, s.zone - 1), big ? 2 : 1) } : x < 0.65 ? { c: Math.round((15 + rnd() * 25) * (1 + s.zone * 0.4) * (big ? 2 : 1)) } : x < 0.9 ? { f: pick(['cake', 'stew', 'meat']) } : { potion: 1 }; };
+  function give(s, g, ev) { // hands over a present and says what it was
+    if (g.it) { gain(s, g.it, ev); return g.it.n; } if (g.c) { s.coins += g.c; s.tot.coins += g.c; return '$' + fmt(g.c); } if (g.f) { s.larder[g.f]++; return FOOD[g.f].n.toLowerCase(); } s.potions++; return 'some medicine';
+  }
+  function letter(s) {
+    const L = [{ k: 'card', from: pick(['Auntie Prune', 'Grandpa Moss', 'Cousin Fig']), m: pick(['The beach is lovely. I ate all the sand.', 'It rained frogs here. Delicious!', 'Thinking of you. Wear a scarf.']) }, { k: 'bill', from: 'The water board', c: Math.round(12 * (s.house + 1) * (1 + s.zone * 0.15)), m: 'Too many baths. Please pay up.' }];
+    const p = pals(s); if (p.length) { const f = pick(p); for (let i = 0; i < 2; i++) L.push({ k: 'pal', from: f.p.name, pid: f.p.pid, m: pick(['Remember that huge fish? Come out again soon!', 'I drew you. It looks like a potato. Sorry.', 'You are my favourite. Do not tell the others.']) }); }
+    if (s.gone.length) L.push({ k: 'kin', from: pick(s.gone), c: Math.round(20 * (1 + s.zone * 0.4)), m: 'My new home is great. I miss your cooking. Here is a little something.' });
+    if (s.crush) L.push({ k: 'love', from: s.crush.p.name, m: 'I think about you all day. Even when I am eating.' });
+    if (s.tot.bosses >= 3) L.push({ k: 'fan', from: 'A small fan', m: `I want to be just like ${s.name} when I grow up!` });
+    if (rnd() < 0.12) L.push({ k: 'prize', from: 'The grand raffle', c: Math.round(150 * (1 + s.zone * 0.5)), m: 'You have won a prize! No, really!' });
+    return pick(L);
+  }
+  // Reading a letter. pay only matters for bills.
+  function readLetter(s, l, pay) {
+    s.post = s.post.filter(q => q !== l); const f = l.pid && palOf(s, l.pid);
+    if (l.k === 'bill') { if (pay) { if (s.coins < l.c) return 'poor'; s.coins -= l.c; return 'Bill paid'; } feel(s, 'worry', 20, 'An unpaid bill'); return 'Straight in the bin'; }
+    if (l.k === 'pal') { if (f) bond(s, f, 6); feel(s, 'lonely', -15); feel(s, 'loved', 12, `A letter from ${l.from}`); return `${l.from} is a good friend`; }
+    if (l.k === 'love') { if (s.crush) s.crush.love = Math.min(99, s.crush.love + 6); feel(s, 'loved', 25, `A letter from ${l.from}`); return `${s.name} is blushing`; }
+    if (l.k === 'fan') { feel(s, 'proud', 30, 'Fan mail!'); return `${s.name} feels famous`; }
+    if (l.c) { s.coins += l.c; s.tot.coins += l.c; feel(s, l.k === 'kin' ? 'loved' : 'excited', 30, `A letter from ${l.from}`); return `$${fmt(l.c)} was inside!`; }
+    s.mood = Math.min(100, s.mood + 8); return 'How sweet';
+  }
+  function ring(s, ev, k) {
+    if (!k) { let x = rnd() * 100; for (k in CALL) if ((x -= CALL[k][0]) < 0) break; }
+    const d = { k, p: caller(s, { cap: CALL[k][1] }), end: s.t + 150000 }, z = 1 + s.zone * 0.4;
+    if (k === 'seller') { d.o = pick(['gear', 'box', 'snacks', 'book']); if (d.o === 'gear') { d.it = makeItem(s, s.zone, rnd() < 0.3 ? 3 : 2); d.c = Math.round(sellVal(d.it) * 4.5); } else d.c = Math.round({ box: 40, snacks: 38, book: 45 }[d.o] * z); }
+    else if (k === 'courier') { d.wrong = rnd() < 0.35; d.got = treat(s, d.wrong); d.to = d.wrong ? pick(NAMES[pick(['m', 'f'])]) + ' next door' : s.name; } else if (k === 'mail') d.l = letter(s); else if (k === 'charity') d.c = Math.round(15 * z);
+    s.door = d; s.doorT = s.t + (4 + rnd() * 5) * H * 1000; ev && ev({ k: 'door', d });
+  }
+  const shut = s => { const d = s.door; s.door = null; if (s.mode === 'home') s.timer = Math.max(s.timer, 12); return d; };
+  // What you decide at the door. Returns what happened.
+  function answer(s, a, ev) {
+    const d = s.door, n = d.p.name; let t = '';
+    if (d.k === 'seller') {
+      if (a === 'haggle') { d.tried = 1; if (rnd() < 0.5) { d.c = Math.round(d.c * 0.7); d.end += 60000; return 'Oh, all right. Cheaper then!'; } shut(s); return `${n} left in a huff`; }
+      if (a !== 'buy') { shut(s); return 'No thank you!'; } if (s.coins < d.c) return 'poor'; s.coins -= d.c; shut(s);
+      if (d.o === 'gear') { gain(s, d.it, ev); t = `Bought ${d.it.n}`; } else if (d.o === 'snacks') { for (const f of ['berry', 'berry', 'cake', 'meat', 'stew']) s.larder[f]++; t = 'A hamper full of food!'; } else if (d.o === 'book') { for (const p of folks(s)) xp(s, next(p.lvl) * 0.25, ev, p); t = 'Everyone learned a lot!'; }
+      else if (rnd() < 0.5) t = `Inside: ${give(s, treat(s, 1), ev)}!`; else { feel(s, 'angry', 25, `${n} sold you a box of socks`); t = 'Just a box of old socks!'; }
+    } else if (d.k === 'courier') {
+      shut(s); if (!d.wrong) t = `A parcel! ${give(s, d.got, ev)}`; else if (a === 'keep') { t = `You kept it: ${give(s, d.got, ev)}`; feel(s, 'shame', 35, "Opened someone else's parcel"); } else { feel(s, 'proud', 25, 'Did the right thing'); s.post.push({ k: 'kin', from: d.to, c: Math.round(18 * (1 + s.zone * 0.4)), m: 'You sent on my parcel. How kind! Please take this.' }); t = 'Sent to the right house'; }
+    } else if (d.k === 'mail') { shut(s); s.post.push(d.l); t = 'You have post!'; }
+    else if (d.k === 'neighbour') { if (a === 'give') { if (!s.larder.berry && !s.larder.cake && !s.larder.meat && !s.larder.stew) return 'The larder is empty'; s.larder[['berry', 'meat', 'stew', 'cake'].find(f => s.larder[f] > 0)]--; feel(s, 'proud', 15, 'Helped a neighbour'); feel(s, 'lonely', -20); s.post.push({ k: 'kin', from: n + ' next door', c: Math.round(12 * (1 + s.zone * 0.4)), m: 'Thank you for the food. You saved my dinner!' }); t = `${n} is so grateful!`; } else t = `${n} went away hungry`; shut(s); }
+    else if (d.k === 'charity') { if (a === 'give') { if (s.coins < d.c) return 'poor'; s.coins -= d.c; feelAll(s, 'proud', 25, 'Gave to a good cause'); t = 'Every little helps. Bless you!'; } else t = 'Maybe next time'; shut(s); }
+    mark(s, 'door', 2, t, [s, d.p.look]); return t;
+  }
+  function doorEnd(s, ev) {
+    const d = shut(s), k = d.k; let t = '';
+    if (k === 'police') { const L = s.law; if (!L) return; if (++L.tries < 4) { L.t = s.t + 4 * L.tries * H * 1000; t = 'The police called. They will be back'; } else { const c = Math.round(s.coins * 0.08); s.coins -= c; s.law = null; t = `The police gave up waiting. Fined $${fmt(c)}`; } note(s, t); if (L.tries !== 2 && L.tries !== 3) mark(s, 'law', 6, t, [s, d.p.look]); }
+    else if (k === 'courier' && !d.wrong) { t = `A parcel came: ${give(s, d.got, ev)}`; note(s, t); mark(s, 'door', 2.5, t, [s, d.p.look]); }
+    else if (k === 'mail') { s.post.push(d.l); if (s.post.length > 6) s.post.shift(); t = `A letter came from ${d.l.from}`; mark(s, 'door', 2, t, [s, d.p.look]); } else t = `${d.p.name} gave up and left`;
+    ev && ev({ k: 'left', t });
+  }
+  // ---- robbers. Very rare: once or twice in a lifetime. They are fought in the living room, and then somebody has to tidy up.
+  function rob(s, ev) {
+    const n = 1 + Math.floor(rnd() * 3), T = s.zone + (n > 2 ? 1 : 0), g = Array.from({ length: n }, () => ({ ...caller(s, { mask: 1, cap: 'metal' }).look, weapon: pick([1, 4]), armour: 1, hat: null, sex: 'm' })), e = enemy(T, false, true);
+    s.robT = s.t + (5 + rnd() * 6) * 24 * H * 1000; s.lights = true; s.door = null; s.visit = null; s.wantBoss = false; s.left = 0; const w = s.gear.weapon;
+    s.law = { t: s.t + (1 + rnd() * 2) * H * 1000, n, w: w ? BASES.weapon[w.k] : 'Bare paws', sus: 0, hid: 'On the floor', tries: 0, lost: 0 };
+    ev && ev({ k: 'rob', n }); startFight(s, { ...e, max: e.max * (0.8 + 0.35 * n), n: n > 1 ? `${n} robbers` : 'Robber', riv: g[0], gang: g, rob: n }, ev); s.fight.flee = 0;
+  }
+  function endRob(s, f, fell, ev) {
+    const won = f.end === 'win', e = f.e, L = s.law; s.mode = 'home'; s.timer = 90;
+    for (const p of fell) { p.hp = stats(p, null, s).max * 0.2; p.hurt = 2; p.heal = 2400; p.wound = 0; }
+    if (won) { s.bodies = e.gang.map((l, i) => ({ x: 14 + i * 17, l })); feelAll(s, 'proud', 30, 'Defended the house'); feelAll(s, 'worry', 25, 'Robbers broke in'); note(s, `${s.name} fought off ${e.rob > 1 ? e.rob + ' robbers' : 'a robber'} at home!`); }
+    else { const c = Math.round(s.coins * 0.25); s.coins -= c; L.lost = c; L.hid = 'They got away'; const it = s.bag.length && s.bag.splice(Math.floor(rnd() * s.bag.length), 1)[0]; feelAll(s, 'worry', 55, 'Robbers broke in'); note(s, `Robbers broke in and took $${fmt(c)}${it ? ' and ' + it.n : ''}`); }
+    ev && ev({ k: 'robbed', won, c: L.lost });
+  }
+  const HIDE = { bury: ['Bury them out back', 'Hard work. Looks a bit guilty', 'In the garden', 1], bins: ['Put them in the bins', 'Quick. Looks very guilty', 'In the bins', 2], phone: ['Phone the police', 'The honest way. They come soon', 'You took them away', -9] };
+  function clearUp(s, k) {
+    const h = HIDE[k], n = s.bodies.length; if (!n) return; s.bodies = []; s.clean = Math.max(5, s.clean - (k === 'bury' ? 15 : 8)); if (k !== 'phone') feel(s, 'shame', 15, 'Has something to hide'); feelAll(s, 'worry', -10);
+    if (s.law) { s.law.hid = h[2]; s.law.sus = Math.max(0, s.law.sus + h[3]); if (k === 'phone') s.law.t = Math.min(s.law.t, s.t + 5 * 60000); }
+    note(s, k === 'phone' ? 'The police took the robbers away' : k === 'bury' ? 'Buried the robbers in the garden' : 'Put the robbers out with the rubbish');
+  }
+  // Police questions. The truth is always the right answer; give your pet away and there is a fine.
+  function police(s, ev) {
+    const L = s.law, mix = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }, Q = (q, right, ...no) => { const a = mix([right, ...no]); return { q, a, r: a.indexOf(right) }; };
+    if (s.bodies.length) { s.bodies = []; L.sus = 1; }
+    const ws = mix(['Bare paws', ...BASES.weapon].filter(x => x !== L.w)), two = mix([1, 2, 3, 4].filter(x => x !== L.n)), one = Q('How many robbers were there?', '' + L.n, '' + two[0], '' + two[1]), arm = Q(`What did ${s.name} fight with?`, L.w, ws[0], ws[1]);
+    const more = mix([Q('Who started it?', 'They broke in', 'We did', 'It was a party'), Q('Where are they now?', L.hid, 'What robbers?', 'At the shops'), Q(`Why is ${s.name} shaking?`, 'It was scary', 'Too much cake', 'Guilty secrets')]);
+    s.door = { k: 'police', p: caller(s, { cap: 'blue', badge: 1 }), end: s.t + 240000, qs: mix([rnd() < 0.5 ? one : arm, ...more.slice(0, 2)]), i: 0, ok: 0 }; ev && ev({ k: 'door', d: s.door });
+  }
+  function reply(s, i) { // returns null while there are more questions
+    const d = s.door, L = s.law || { sus: 0, lost: 0 }, right = d.qs[d.i].r === i; if (right) d.ok++; d.last = right; d.i++; d.end += 60000; if (d.i < d.qs.length) return null;
+    shut(s); s.law = null; const clear = d.ok === 3 || d.ok === 2 && L.sus < 2; let t;
+    if (clear) { feelAll(s, 'worry', -50); feelAll(s, 'proud', 30, 'Cleared by the police'); const c = L.lost ? Math.round(L.lost * (d.ok === 3 ? 0.8 : 0.5)) : d.ok === 3 ? Math.round(40 * (1 + s.zone * 0.5)) : 0; s.coins += c; t = L.lost ? `They found $${fmt(c)} of your money!` : c ? `Case closed. $${fmt(c)} reward!` : 'Case closed. Free to go!'; }
+    else { const c = Math.round(s.coins * (d.ok === 2 ? 0.05 : 0.12)); s.coins -= c; feelAll(s, 'worry', 25, 'In trouble with the police'); feel(s, 'shame', 30, 'In trouble with the police'); t = `Very suspicious. Fined $${fmt(c)}`; }
+    note(s, 'Police: ' + t); mark(s, 'law', 7, t, [s, d.p.look]); return { t, clear };
+  }
+
   // ---- the world
   // The clock runs millions of steps when catching up, so comfort is re-added once a game minute and
   // top health only when level, gear, training or mood could have changed it.
   const cfs = new WeakMap(), maxes = new WeakMap();
   function cfq(s, k) { let c = cfs.get(s); if (!c || s.t >= c.t || s.t < c.t - 60000) cfs.set(s, c = { t: s.t + 60000, v: {} }); return k in c.v ? c.v[k] : c.v[k] = cf(s, k); }
   function maxq(p, s) { const g = p.gear, c = maxes.get(p), u = SLOTS.reduce((a, k) => a + (g[k] ? g[k].up : 0), p.vit * 100); if (c && c.l === p.lvl && c.u === u && c.a === g.weapon && c.b === g.hat && c.c === g.armour && c.d === g.charm) return c.m; const m = stats(p, null, s).max; maxes.set(p, { l: p.lvl, u, a: g.weapon, b: g.hat, c: g.armour, d: g.charm, m }); return m; }
+  const robbable = s => s.lvl >= 12 && s.t >= s.robT && !s.law && !s.bodies.length && s.hp > stats(s).max * 0.6;
   function step(s, dt, busy, ev) {
     s.t += dt * 1000;
     if (s.mode === 'dead') return;
     if (s.kids.length) for (const k of s.kids) if (k.egg && s.t >= k.egg) hatch(s, k, ev);
-    if (s.mode === 'egg') { s.timer -= dt; if (s.timer <= 0) { s.mode = 'home'; s.timer = 40; s.born = s.t; s.hp = stats(s).max; note(s, `${s.name} hatched`); outfit(s); ev && ev({ k: 'hatch' }); } return; }
+    if (s.mode === 'egg') { s.timer -= dt; if (s.timer <= 0) { s.mode = 'home'; s.timer = 40; s.born = s.t; s.hp = stats(s).max; note(s, `${s.name} hatched`); mark(s, 'born', 8, `${s.name} hatched!`, [s]); outfit(s); ev && ev({ k: 'hatch' }); } return; }
     const away = out(s), asleep = s.mode === 'sleep', h = dt / H, slow = asleep ? 0.4 : 1, all = everyone(s), n = all.length - 1;
     if (s.mode !== 'fight') {
       for (const p of all) if (!p.egg) {
@@ -637,6 +742,7 @@ const Sim = (() => {
     }
     // Everyone learns a little just by living: about a level a day.
     s.passT += dt; if (s.passT >= 60 && s.mode !== 'fight') { for (const p of all) if (!p.egg) xp(s, next(p.lvl) * 0.04 * s.passT / H, ev, p); stir(s, s.passT / H, ev); s.passT = 0; }
+    if (s.door && (s.t >= s.door.end && !busy || s.mode !== 'home')) doorEnd(s, ev);
     if (s.visit && (s.t >= s.visit.end || s.mode !== 'home')) endVisit(s, ev);
     s.fed = Math.max(0, s.fed - h * 11 * slow * (away ? 1.15 : 1) * (1 + 0.08 * n) * (1 - cfq(s, 'fed')));
     s.clean = Math.max(0, s.clean - h * (9 * slow + s.poops.length * 1.5) * (s.soiled ? 2.5 : 1) * (s.fresh > s.t ? 0.4 : 1) * (1 - cfq(s, 'clean')));
@@ -660,7 +766,7 @@ const Sim = (() => {
         else { s.soiled = true; s.soiler = p.pid; }
       }
     }
-    if (!s.sick && rnd() < h * (s.poops.length * 0.012 + (s.clean < 15 ? 0.09 : 0) + (s.soiled ? 0.02 : 0))) { s.sick = true; note(s, `${s.name} fell ill`); ev && ev({ k: 'sick' }); }
+    if (!s.sick && rnd() < h * (s.poops.length * 0.012 + (s.clean < 15 ? 0.09 : 0) + (s.soiled ? 0.02 : 0))) { s.sick = true; note(s, `${s.name} fell ill`); mark(s, 'sick', 5, `${s.name} fell ill`, [s]); ev && ev({ k: 'sick' }); }
     // danger of dying: starving 20h, untreated injury 16h, sickness 24h
     let d = 0, w = '', m = 1 - cfq(s, 'mend') * 0.5;
     if (s.sick) { d += 100 / 24; w = 'illness'; } if (s.fed <= 0) { d += 100 / 20; w = 'hunger'; } if (s.hurt === 1) { d += 100 / 16; w = 'its wounds'; }
@@ -679,7 +785,7 @@ const Sim = (() => {
 
     if (s.mode === 'fight') { stepFight(s.fight, ev); if (s.fight.end) endFight(s, ev); return; }
     s.timer -= dt; if (s.timer > 0 && !asleep) return;
-    if (asleep) { if (s.rest >= 99.5) { s.mode = 'home'; s.timer = 20; s.lights = true; if (s.sweet) s.mood = Math.min(100, s.mood + 10); ev && ev({ k: 'wake', sweet: s.sweet }); } }
+    if (asleep) { if (!busy && !s.sweet && !s.hurt && !s.sick && robbable(s)) return rob(s, ev); if (s.rest >= 99.5) { s.mode = 'home'; s.timer = 20; s.lights = true; if (s.sweet) s.mood = Math.min(100, s.mood + 10); ev && ev({ k: 'wake', sweet: s.sweet }); } }
     else if (s.mode === 'meet') endMeet(s, ev);
     else if (s.mode === 'do') endDo(s, ev);
     else if (s.mode === 'date') endDate(s, ev);
@@ -691,18 +797,19 @@ const Sim = (() => {
     } else if (s.mode === 'won') onward(s);
     else if (s.mode === 'back') { s.mode = 'home'; s.timer = s.lvl < 5 ? 25 : 60; }
     else if (s.mode === 'home') {
-      if (busy || s.visit || all.some(p => p.going > 0)) return; // nobody leaves while somebody is on the toilet
+      if (busy || s.visit || s.door || all.some(p => p.going > 0)) return; // nobody leaves while somebody is on the toilet
+      if (!s.hurt && !s.sick) { if (robbable(s)) return rob(s, ev); if (s.law && s.t >= s.law.t) return police(s, ev); if (s.lvl >= 5 && s.t >= s.doorT) return ring(s, ev); }
       if (s.rest < 14 && !s.sick) { s.mode = 'sleep'; return; }
       if (!unfit(s) && s.hp / max > 0.85) sendOut(s); else s.timer = 5;
     }
   }
   const look = (s, h) => ({ pid: s.pid, stage: stage(s), sex: s.sex, ...s.dna, fur: s.fur, mark: s.mark, old: elder(h || s, s), weapon: s.gear.weapon && s.gear.weapon.k, wr: s.gear.weapon ? s.gear.weapon.r : 0, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
   const how = w => (w === 'battle' ? 'in ' : 'of ') + w;
-  function hatch(s, k, ev) { for (const p of folks(s)) if (s.kids.includes(p) && !grown(p)) feel(p, 'jealous', 45, `${k.name} gets all the attention`); else feel(p, 'loved', 40, `Baby ${k.name} arrived`); k.egg = 0; k.born = s.t; k.hp = stats(k, null, s).max; note(s, `${k.name} hatched. It's a ${k.sex === 'm' ? 'boy' : 'girl'}!${after(k) < 0 ? '' : ` Takes after ${k.kin.n[after(k)]}`}`); outfit(s); ev && ev({ k: 'born', p: k }); }
+  function hatch(s, k, ev) { for (const p of folks(s)) if (s.kids.includes(p) && !grown(p)) feel(p, 'jealous', 45, `${k.name} gets all the attention`); else feel(p, 'loved', 40, `Baby ${k.name} arrived`); k.egg = 0; k.born = s.t; k.hp = stats(k, null, s).max; mark(s, 'born', 8, `${k.name} hatched!`, [s, k, s.mate]); note(s, `${k.name} hatched. It's a ${k.sex === 'm' ? 'boy' : 'girl'}!${after(k) < 0 ? '' : ` Takes after ${k.kin.n[after(k)]}`}`); outfit(s); ev && ev({ k: 'born', p: k }); }
   function promote(s, p) {
     if (s.mate === p) s.mate = null; else s.kids = s.kids.filter(k => k !== p);
     for (const k of P) s[k] = p[k];
-    s.heir = 0; s.crush = null; s.meet = null; s.doing = null; s.pal = 0; s.visit = null; for (const f of s.friends) { f.bond *= 0.5; f.sore = 0; } s.flame = null; s.rival = null; s.flirts = 0; s.fight = null; s.snap = null; s.wantBoss = false; s.dateT = s.t + 6 * H * 1000;
+    s.heir = 0; s.crush = null; s.meet = null; s.doing = null; s.pal = 0; s.visit = null; s.door = null; for (const f of s.friends) { f.bond *= 0.5; f.sore = 0; } s.flame = null; s.rival = null; s.flirts = 0; s.fight = null; s.snap = null; s.wantBoss = false; s.dateT = s.t + 6 * H * 1000;
     if (s.egg) { s.mode = 'egg'; s.timer = 60; s.egg = 0; } else { s.mode = 'home'; s.timer = 90; }
   }
   // Somebody dies. If it was the head of the house, the next in line takes over and keeps everything.
@@ -718,7 +825,7 @@ const Sim = (() => {
       if (why !== 'old age' && why !== 'battle') { s.peril = 0; s.sick = false; s.fed = Math.max(s.fed, 40); s.clean = Math.max(s.clean, 30); } // the neighbours help out
     }
     for (const i of gear) stash(s, i);
-    for (const q of folks(s)) feel(q, 'grief', pa.includes(q.pid) || q.pa.includes(id) || head && q === s ? 75 : 50, `Misses ${was.name}`);
+    mark(s, 'pass', 10, `${was.name} died ${how(why)}`, folks(s)); for (const q of folks(s)) feel(q, 'grief', pa.includes(q.pid) || q.pa.includes(id) || head && q === s ? 75 : 50, `Misses ${was.name}`);
     s.mood = Math.min(s.mood, 45); ev && ev({ k: 'pass', was, head });
   }
   function advance(s, now, busy, ev) {
@@ -787,6 +894,6 @@ const Sim = (() => {
     for (const p of folks(s)) { const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(p) - (p.str + p.agi + p.vit))); p[stat] += g; best = Math.max(best, g); }
     return best;
   }
-  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, LOOKS, GENES, genes, shown, inherit, after, DO, startDo, stranger, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer, FEEL, BAD, GOOD, TRAITS, FIX, PARTY, FAVOUR, feel, feelAll, worst, best, joy, joyAll, fixes, fix, coolFor, chatted, pals, palOf, closeness, befriend, fallOut, makeUp, invite, canHost, favour };
+  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, LOOKS, GENES, genes, shown, inherit, after, DO, startDo, stranger, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer, FEEL, BAD, GOOD, TRAITS, FIX, PARTY, FAVOUR, feel, feelAll, worst, best, joy, joyAll, fixes, fix, coolFor, chatted, pals, palOf, closeness, befriend, fallOut, makeUp, invite, canHost, favour, mark, ring, answer, doorEnd, readLetter, letter, rob, police, reply, clearUp, HIDE };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
