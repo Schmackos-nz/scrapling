@@ -93,7 +93,7 @@ const Sim = (() => {
   };
   LOOKS.trim = LOOKS.fur; const GENES = Object.keys(LOOKS);
   // What makes each creature itself. The head of the house keeps these on the save itself; everyone else is one of these objects.
-  const P = ['pid', 'name', 'sex', 'born', 'life', 'lvl', 'xp', 'str', 'agi', 'vit', 'inh', 'gear', 'hp', 'hurt', 'heal', 'wound', 'form', 'slob', 'awake', 'gen', 'kc', 'fur', 'mark', 'pa', 'out', 'old', 'egg', 'crit', 'loo', 'going', 'dna', 'hid', 'kin'];
+  const P = ['pid', 'name', 'sex', 'born', 'life', 'lvl', 'xp', 'str', 'agi', 'vit', 'inh', 'gear', 'hp', 'hurt', 'heal', 'wound', 'form', 'slob', 'awake', 'gen', 'kc', 'fur', 'mark', 'pa', 'out', 'old', 'egg', 'crit', 'loo', 'going', 'dna', 'hid', 'kin', 'em', 'why2', 'trait'];
 
   const rnd = Math.random, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const pick = a => a[Math.floor(rnd() * a.length)];
@@ -139,17 +139,17 @@ const Sim = (() => {
   // Fills in anything an older save lacks.
   function migrate(s) {
     const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: wild('fur'), mark: 0, kin: null, pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0,
-      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, began: s.born, doing: null, passT: 0, strT: 0, meetK: 'love', flirts: 0, flame: null, rival: null };
+      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, friends: [], gang: '', visit: null, visT: 0, helpT: 0, pal: 0, cool: {}, joy: 70, began: s.born, doing: null, passT: 0, strT: 0, meetK: 'love', flirts: 0, flame: null, rival: null };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
     s.tot.did = s.tot.did || 0;
     // Partner, children and sweetheart need the newer fields too, not only the head of the house.
-    for (const p of [s, s.mate, ...s.kids, s.crush && s.crush.p, s.meet, s.flame, s.rival]) if (p) { if (!Number.isFinite(p.loo)) p.loo = 80; if (!Number.isFinite(p.going)) p.going = 0; if (!Number.isFinite(p.crit)) p.crit = 0; if (!p.dna) p.dna = plain(p.fur); if (!p.hid) p.hid = genes(); } // older creatures keep their looks but carry new genes
+    for (const p of [s, s.mate, ...s.kids, s.crush && s.crush.p, s.meet, s.flame, s.rival, ...s.friends.map(q => q.p)]) if (p) { if (!p.em) p.em = {}; if (!p.why2) p.why2 = {}; if (!Number.isFinite(p.trait)) p.trait = Math.floor(rnd() * TRAITS.length); if (!Number.isFinite(p.loo)) p.loo = 80; if (!Number.isFinite(p.going)) p.going = 0; if (!Number.isFinite(p.crit)) p.crit = 0; if (!p.dna) p.dna = plain(p.fur); if (!p.hid) p.hid = genes(); } // older creatures keep their looks but carry new genes
     return s;
   }
   const fullname = (s, sex) => { const used = [s, s.mate, ...s.kids, ...s.past.slice(-6).map(p => ({ name: p.n }))].filter(Boolean).map(p => p.name), f = NAMES[sex].filter(n => !used.includes(n)); return pick(f.length ? f : NAMES[sex]); };
   function person(s, o) {
     const sex = o.sex || pick(['m', 'f']), { fur, mark, ...dna } = genes();
-    return { pid: s.npid++, name: fullname(s, sex), sex, born: s.t, life: lifespan(), lvl: 1, xp: 0, str: 0, agi: 0, vit: 0, inh: 0, gear: { weapon: null, hat: null, armour: null, charm: null }, hp: 40, hurt: 0, heal: 0, wound: 0, form: '', slob: 0, awake: 0, gen: 1, kc: 0, fur, mark, dna, hid: genes(), kin: null, pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0, ...o };
+    return { pid: s.npid++, name: fullname(s, sex), sex, born: s.t, life: lifespan(), lvl: 1, xp: 0, str: 0, agi: 0, vit: 0, inh: 0, gear: { weapon: null, hat: null, armour: null, charm: null }, hp: 40, hurt: 0, heal: 0, wound: 0, form: '', slob: 0, awake: 0, gen: 1, kc: 0, fur, mark, dna, hid: genes(), kin: null, pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0, em: {}, why2: {}, trait: Math.floor(rnd() * TRAITS.length), ...o };
   }
   const everyone = s => s.mate ? [s, s.mate, ...s.kids] : s.kids.length ? [s, ...s.kids] : [s];
   const folks = s => everyone(s).filter(p => !p.egg);
@@ -232,7 +232,7 @@ const Sim = (() => {
   const rollRar = b => { const x = rnd() * 100; return x < 0.7 * b ? 4 : x < 4 * b ? 3 : x < 14 * b ? 2 : x < 40 * b ? 1 : 0; };
   function gain(s, it, ev) {
     s.tot.items++; s.loot = { t: s.t, r: it.r, slot: it.slot, n: it.n };
-    if (it.r >= 2) note(s, `Found ${it.n} (${RAR[it.r]})`);
+    if (it.r >= 3) feelAll(s, 'excited', 25, `Found ${it.n}`); if (it.r >= 2) note(s, `Found ${it.n} (${RAR[it.r]})`);
     ev && ev({ k: 'loot', it });
     stash(s, it);
   }
@@ -335,7 +335,7 @@ const Sim = (() => {
   function unfit(s) {
     if (s.hurt) return 'is badly hurt'; if (s.sick) return 'is sick';
     if (s.fed < 12) return 'is too hungry'; if (s.rest < 12) return 'is too tired';
-    if (s.clean < 8) return 'feels too grubby'; if (s.mood < 10) return 'is too sad'; return '';
+    if (s.clean < 8) return 'feels too grubby'; if (s.mood < 10) return 'is too bored'; return '';
   }
   function sendOut(s, boss) {
     if (!boss && s.crush && s.t >= s.dateT) return goDate(s);
@@ -348,21 +348,119 @@ const Sim = (() => {
     }
     s.mode = 'walk'; s.timer = 4;
   }
-  function goHome(s) { s.mode = 'back'; s.timer = 3; s.fight = null; s.snap = null; s.wantBoss = false; s.doing = null; }
+  function goHome(s) { s.mode = 'back'; s.timer = 3; s.fight = null; s.snap = null; s.wantBoss = false; s.doing = null; s.pal = 0; }
   const out = s => ['walk', 'do', 'fight', 'won', 'back', 'meet', 'date'].includes(s.mode);
 
   // Youngsters can only grow as fast as their age allows.
   const capOf = (s, p) => { if (p === s || p === s.mate) return 999; const h = (s.t - p.born) / 3600000; return h < 6 ? 4 : h < 18 ? 10 : h < 36 ? 19 : 999; };
   function xp(s, n, ev, p) {
-    p = p || s; p.xp += n;
+    p = p || s; p.xp += n * (0.85 + 0.003 * joy(s, p)); // happy creatures learn faster
     while (p.xp >= next(p.lvl)) {
       if (p.lvl >= capOf(s, p)) { p.xp = next(p.lvl) - 1; return; }
       p.xp -= next(p.lvl); const a = stage(p), f = p.hp / stats(p, null, s).max; p.lvl++;
       if (p.lvl === GROWN) p.form = p.slob / Math.max(1, p.awake) > 0.3 ? 'grub' : p.agi > p.str && p.agi >= p.vit ? 'dasher' : p.vit > p.str ? 'bulwark' : 'brute';
       p.hp = Math.max(f, 0.8) * stats(p, null, s).max;
-      const b = stage(p); ev && ev({ k: 'level', evo: a !== b, p });
+      const b = stage(p); feel(p, 'proud', a !== b ? 40 : 3, a !== b ? 'Growing up' : 'Reached level ' + p.lvl); ev && ev({ k: 'level', evo: a !== b, p });
       if (a !== b) note(s, `${p.name} ${p.lvl === GROWN ? 'is all grown up' : 'evolved'}! (level ${p.lvl})`); else if (p === s && p.lvl % 5 === 0) note(s, `${p.name} reached level ${p.lvl}`);
     }
+  }
+
+  // ---- feelings. Each creature carries its own, 0 to 100, in p.em; p.why2 remembers what caused them.
+  // [name, good or bad, fades per hour]
+  const FEEL = {
+    lonely: ['Lonely', 0, 0], worry: ['Worried', 0, 6], grief: ['Grieving', 0, 1.5], angry: ['Angry', 0, 4], jealous: ['Jealous', 0, 3], shame: ['Embarrassed', 0, 5],
+    proud: ['Proud', 1, 9], loved: ['Loved', 1, 6], excited: ['Excited', 1, 11]
+  };
+  const BAD = Object.keys(FEEL).filter(k => !FEEL[k][1]), GOOD = Object.keys(FEEL).filter(k => FEEL[k][1]);
+  // Personalities change how strongly things are felt. Saves store the index: only add to the end.
+  const TRAITS = [
+    ['Cheerful', 'Shakes off most bad feelings', { lonely: 0.75, worry: 0.7, grief: 0.8, angry: 0.7, jealous: 0.7, shame: 0.7 }], ['Shy', 'Happy alone, but easily embarrassed', { lonely: 0.5, shame: 1.6 }], ['Sociable', 'Needs company and makes friends fast', { lonely: 1.5, bond: 1.4 }],
+    ['Hot-headed', 'Quick to anger, quick to feel proud', { angry: 1.8, proud: 1.3 }], ['Worrier', 'Frets about everyone', { worry: 1.7, loved: 1.3 }], ['Tough', 'Hides fear and sadness well', { worry: 0.5, grief: 0.6 }], ['Softie', 'Feels love and loss deeply', { grief: 1.5, loved: 1.6 }],
+    ['Show-off', 'Lives for praise, hates to look silly', { proud: 1.7, shame: 1.6 }], ['Clingy', 'Wants you all to itself', { jealous: 1.9, lonely: 1.3, loved: 1.4 }], ['Easygoing', 'Hardly ever cross or jealous', { angry: 0.3, jealous: 0.3 }]
+  ];
+  const tmul = (p, k) => (TRAITS[p.trait] || TRAITS[0])[2][k] || 1;
+  function feel(p, k, n, why) { const v = p.em[k] || 0; p.em[k] = clamp(v + (n > 0 ? n * tmul(p, k) : n), 0, 100); if (n > 0 && why && (n >= 8 || !v)) p.why2[k] = why; if (p.em[k] <= 0 || n < 0 && p.em[k] < 1) { delete p.em[k]; delete p.why2[k]; } }
+  const feelAll = (s, k, n, why, not) => { for (const p of folks(s)) if (p !== not) feel(p, k, n, why); };
+  const worst = p => BAD.reduce((a, k) => (p.em[k] || 0) > (a ? p.em[a] : 0) ? k : a, ''); // the strongest bad feeling, if any
+  const best = p => GOOD.reduce((a, k) => (p.em[k] || 0) > (a ? p.em[a] : 0) ? k : a, '');
+  // Overall happiness: the four needs, friends, and everything that is felt.
+  const WEIGH = { lonely: 0.3, worry: 0.28, grief: 0.4, angry: 0.28, jealous: 0.25, shame: 0.22, proud: 0.12, loved: 0.18, excited: 0.12 };
+  const circle = s => s.friends.reduce((a, f) => a + (f.sore ? 0 : f.bond), 0) / 100; // how much friendship there is, 0 to 5
+  function joy(s, p) {
+    let v = 4 + s.fed * 0.17 + s.clean * 0.1 + s.mood * 0.32 + s.rest * 0.11 + Math.min(10, circle(s) * 5) - (p.hurt ? 15 : 0) - (s.sick ? 8 : 0), up = 0;
+    for (const k in p.em) if (FEEL[k][1]) up += p.em[k] * WEIGH[k]; else v -= p.em[k] * WEIGH[k]; return clamp(v + Math.min(18, up), 0, 100); // good feelings help, but can't make up for everything
+  }
+  const joyAll = s => { const F = folks(s); return F.length ? F.reduce((a, p) => a + joy(s, p), 0) / F.length : 70; };
+  // Runs about once a minute: feelings fade, and needs and company stir up new ones.
+  function stir(s, h, ev) {
+    const F = folks(s), hurt = F.find(p => p.hurt === 1), company = (F.length - 1) * 0.6 + circle(s), trouble = hurt ? `${hurt.name} is badly hurt` : s.sick ? `${s.name} is ill` : s.fed < 15 ? 'There is hardly any food' : '';
+    for (const p of F) {
+      for (const k in p.em) feel(p, k, -FEEL[k][2] * h);
+      if (p.lvl >= 3) feel(p, 'lonely', 7 * h / (1 + company * 0.8), s.friends.length ? 'Misses seeing friends' : 'Has no friends yet');
+      if (trouble) feel(p, 'worry', 16 * h, trouble); if (s.soiled && p.pid === s.soiler) feel(p, 'shame', 10 * h, 'Had an accident');
+    }
+    for (const f of s.friends.slice()) {
+      f.bond = Math.max(5, f.bond - h * 0.5);
+      if (s.t - f.p.born > f.p.life * 1000) { s.friends = s.friends.filter(q => q !== f); feel(s, 'grief', 20 + f.bond * 0.3, `Old friend ${f.p.name} died`); note(s, `Old friend ${f.p.name} died of old age`); ev && ev({ k: 'lostpal', p: f.p }); }
+    }
+    if (F.length > 1 && rnd() < h * 0.25) { // family life goes on while nobody is watching
+      const a = pick(F), b = pick(F.filter(p => p !== a)), heat = (a.em.angry || 0) + (b.em.angry || 0) + (a.em.jealous || 0) + (b.em.jealous || 0); chatted(s, a, b, rnd() < 0.25 + heat / 300);
+    }
+    const kids = F.filter(p => s.kids.includes(p) && !grown(p)); if (kids.length > 1 && rnd() < h * 0.12) { const a = pick(kids), b = pick(kids.filter(p => p !== a)); feel(a, 'jealous', 35, `${b.name} gets more attention`); }
+    s.joy = joyAll(s);
+    // a good friend sometimes notices that somebody is lonely, and just turns up
+    if (s.mode === 'home' && !s.visit && s.t >= s.visT && (s.em.lonely || 0) > 40 && rnd() < h * 0.6 && canHost(s) === '' && pals(s).some(f => f.bond >= 40)) invite(s, 'hang', ev, 1);
+  }
+  // Ways to put feelings right. [name, what it does, feeling it treats, how much, minutes before it can be done again]
+  const FIX = {
+    talk: ['Heart to heart', 'Eases the strongest feeling', '', 30, 30], tea: ['A cup of tea', 'Calms worries', 'worry', 45, 60], pillow: ['Pillow fight', 'Gets the anger out', 'angry', 50, 60],
+    candle: ['Light a candle', 'Remember them together', 'grief', 30, 180], special: ['Time for just us', 'Nobody else allowed', 'jealous', 55, 60], pep: ['Pep talk', 'It could happen to anyone', 'shame', 50, 60], hug: ['Big hug', 'You are not alone', 'lonely', 25, 40]
+  };
+  const coolFor = (s, p, k) => Math.max(0, Math.ceil(((s.cool[k + p.pid] || 0) - s.t) / 60000));
+  const fixes = p => Object.keys(FIX).filter(k => k === 'talk' || (p.em[FIX[k][2]] || 0) >= 12);
+  function fix(s, p, k) { // true if it helped
+    if (coolFor(s, p, k)) return false; const F = FIX[k], w = F[2] || worst(p);
+    for (const c in s.cool) if (s.cool[c] < s.t) delete s.cool[c]; s.cool[k + p.pid] = s.t + F[4] * 60000;
+    if (k === 'candle') feelAll(s, 'grief', -F[3]); else if (w) feel(p, w, -F[3]);
+    feel(p, 'loved', k === 'talk' || k === 'special' || k === 'hug' ? 25 : 10, 'You were there for ' + (p.sex === 'm' ? 'him' : 'her')); if (k === 'pep') feel(p, 'proud', 15, 'You believe in ' + (p.sex === 'm' ? 'him' : 'her')); s.mood = Math.min(100, s.mood + (k === 'pillow' ? 8 : 3)); return true;
+  }
+  // Two of the family had a talk at home, or friends did.
+  function chatted(s, a, b, cross) { for (const [p, q] of [[a, b], [b, a]]) if (byId(s, p.pid)) { if (cross) feel(p, 'angry', 24, `Squabbled with ${q.name}`); else { feel(p, 'lonely', -12); feel(p, 'loved', 8, `A nice talk with ${q.name}`); const w = worst(p); if (w) feel(p, w, -5); } } }
+
+  // ---- friends. s.friends = [{ p, bond 0-100, sore }]. A little gang that forms early and grows up together.
+  const GANG = [['Puddle', 'Mud', 'Moon', 'Biscuit', 'Thunder', 'Turnip', 'Sock', 'Pickle', 'Comet', 'Bramble'], ['Pals', 'Gang', 'Club', 'Crew', 'Rascals', 'Bunch']], MAXPAL = 5;
+  const pals = s => s.friends.filter(f => !f.sore), palOf = (s, pid) => s.friends.find(f => f.p.pid === pid);
+  const closeness = f => f.sore ? 'Not speaking' : f.bond >= 75 ? 'Best friend' : f.bond >= 45 ? 'Good friend' : f.bond >= 20 ? 'Friend' : 'New friend';
+  function bond(s, f, n) { f.bond = clamp(f.bond + (n > 0 ? n * tmul(s, 'bond') : n), 0, 100); }
+  function befriend(s, p) {
+    if (palOf(s, p.pid)) return; if (s.friends.length >= MAXPAL) s.friends.splice(s.friends.indexOf(s.friends.reduce((a, b) => b.bond < a.bond ? b : a)), 1);
+    s.friends.push({ p, bond: 20 * tmul(s, 'bond'), sore: 0 }); note(s, `${s.name} made friends with ${p.name}`);
+    if (s.friends.length === 2 && !s.gang) { s.gang = `The ${pick(GANG[0])} ${pick(GANG[1])}`; note(s, `${s.name} and friends are now ${s.gang}!`); }
+  }
+  // Friends grow up alongside you.
+  function growPal(s, p) { const l = Math.max(p.lvl, s.lvl - 2); if (l !== p.lvl) { p.lvl = l; const c = Math.floor(trainCap(p) / 3 * 0.6); p.str = p.agi = p.vit = c; p.hp = stats(p, null, s).max; } }
+  function fallOut(s, f) { f.sore = 1; bond(s, f, -10); feel(s, 'angry', 30, `Fell out with ${f.p.name}`); note(s, `${s.name} fell out with ${f.p.name}`); }
+  function makeUp(s, f) { f.sore = 0; bond(s, f, 12); feel(s, 'angry', -40); feel(s, 'loved', 20, `Made up with ${f.p.name}`); s.mood = Math.min(100, s.mood + 8); note(s, `${s.name} and ${f.p.name} made up`); }
+  // Having friends round. [name, cost, what it does, extra needs it helps]
+  const PARTY = { hang: ['Hang out', 0, 'Cures loneliness'], games: ['Games night', 15, 'Lots of fun, cools tempers', { mood: 30 }], feast: ['Dinner party', 40, 'Feeds everyone too', { fed: 45, mood: 12 }], sleep: ['Cosy film night', 20, 'Restful, calms worries', { rest: 25, mood: 15 }] };
+  const canHost = s => !pals(s).length ? 'No friends to invite yet' : s.mode !== 'home' ? (s.mode === 'sleep' ? 'Asleep' : 'Nobody is home') : s.hurt || s.sick ? 'Not well enough' : s.visit ? 'Friends are already here' : s.t < s.visT ? `Friends are busy for ${Math.ceil((s.visT - s.t) / 60000)} min` : '';
+  function invite(s, k, ev, self) {
+    const no = canHost(s), c = PARTY[k][1]; if (no) return no; if (s.coins < c) return 'Not enough coins'; s.coins -= c;
+    const g = pals(s).sort((a, b) => b.bond - a.bond).slice(0, self ? 1 : 3); g.forEach(f => growPal(s, f.p)); s.visit = { k, end: s.t + 150000, ids: g.map(f => f.p.pid) }; s.visT = s.t + 120 * 60000; ev && ev({ k: 'visit', who: g.map(f => f.p.name), self }); return '';
+  }
+  function endVisit(s, ev) {
+    const v = s.visit, g = v.ids.map(i => palOf(s, i)).filter(Boolean), full = s.t >= v.end; s.visit = null; if (!full || !g.length) return;
+    for (const f of g) bond(s, f, 12); const X = PARTY[v.k][3] || {}, nm = g.length > 1 ? 'friends' : g[0].p.name; for (const k in X) s[k] = Math.min(100, s[k] + X[k]); s.mood = Math.min(100, s.mood + 10);
+    for (const p of folks(s)) { feel(p, 'lonely', p === s ? -70 : -45); feel(p, 'excited', 25, `Had ${nm} round`); feel(p, 'grief', -8); if (v.k === 'games') feel(p, 'angry', -40); if (v.k === 'sleep') feel(p, 'worry', -40); xp(s, gx(s.cur) * 1.5, ev, p); }
+    note(s, `${s.name} had ${g.map(f => f.p.name).join(', ')} round`); if (v.k !== 'hang' && rnd() < 0.4) s.clean = Math.max(0, s.clean - 12); ev && ev({ k: 'bye' });
+  }
+  // A good friend can help out when things go wrong. It costs a little friendship.
+  const FAVOUR = { food: ['Bring some dinner', 'Feeds everyone'], tidy: ['Help clean up', 'Washes and sweeps'], nurse: ['Help with nursing', 'One round of bandages, right away'], listen: ['Lend an ear', 'Eases worry, grief and anger'] };
+  function favour(s, f, k) {
+    if (f.sore) return 'Not speaking to you'; if (f.bond < 30) return 'Not close enough yet'; if (s.t < s.helpT) return `Ask again in ${Math.ceil((s.helpT - s.t) / 60000)} min`;
+    if (k === 'food') { if (s.fed > 85) return 'Nobody is hungry'; s.fed = Math.min(100, s.fed + 45); } else if (k === 'tidy') { if (s.clean > 85 && !s.poops.length && !s.soiled) return 'Already spotless'; s.poops = []; s.soiled = false; s.clean = Math.min(100, s.clean + 45); }
+    else if (k === 'nurse') { if (!folks(s).some(p => p.hurt)) return 'Nobody is hurt'; const b = s.bandage; bandage(s); s.bandage = Math.max(b, s.t); } else { if (!folks(s).some(worst)) return 'Everyone feels fine'; for (const q of ['worry', 'grief', 'angry']) feelAll(s, q, -25); }
+    s.helpT = s.t + 180 * 60000; bond(s, f, -8); feelAll(s, 'loved', 12, `${f.p.name} came to help`); return '';
   }
 
   // ---- love and family
@@ -373,24 +471,33 @@ const Sim = (() => {
   // Strangers turn up every few hours. Rivals and friends come at any age; romance needs a grown, single pet,
   // starts with flirting, and only turns into love after a few of those.
   function stranger(s, ev) {
-    const single = canMeet(s), last = single && elder(s, s), x = rnd(); let k = x < (single ? 0.35 : 0.55) ? 'hate' : x < (single ? 0.55 : 1) ? 'friend' : 'flirt';
+    const single = canMeet(s), last = single && elder(s, s), x = rnd(), few = s.friends.length < 3, foe = !s.friends.length ? 0 : few ? 0.15 : single ? 0.28 : 0.4; let k = x < foe ? 'hate' : x < (single ? foe + (few ? 0.45 : 0.27) : 1) ? 'friend' : 'flirt';
+    // Love can grow out of a close friendship: a slow, rare thing, and only once both are grown.
+    const dear = single && pals(s).filter(f => f.bond >= 60 && f.p.sex !== s.sex && !elder(s, f.p)).sort((a, b) => b.bond - a.bond)[0], fond = dear && rnd() < 0.5;
+    if (fond && k === 'friend' && rnd() < 0.3) k = 'flirt';
     if (last && rnd() < 0.6) k = 'love'; else if (k === 'flirt' && s.flirts > 0 && rnd() < 0.05 + 0.1 * s.flirts) k = 'love';
-    const sw = k === 'flirt' || k === 'love', old = sw ? s.flame : k === 'hate' ? s.rival : null, p = old && rnd() < 0.6 ? old : newcomer(s, !sw);
+    const sw = k === 'flirt' || k === 'love', old = sw ? s.flame : k === 'hate' ? s.rival : null, know = k === 'friend' && s.friends.length && (s.friends.length >= MAXPAL || rnd() > (few ? 0.6 : 0.2)), p = know ? pick(s.friends).p : sw && fond ? dear.p : old && rnd() < 0.6 ? old : newcomer(s, !sw);
+    if (palOf(s, p.pid)) growPal(s, p); else if (k === 'friend') p.born = s.born - rnd() * 12 * H * 1000;
     if (sw) s.flame = p; if (k === 'hate') s.rival = p;
     s.strT = s.t + (last ? 0.5 : 1.5 + rnd() * 2.5) * H * 1000; s.meet = p; s.meetK = k; s.mode = 'meet'; s.timer = 12; ev && ev({ k: 'spark', p, how: k });
   }
   function endMeet(s, ev) {
     const p = s.meet, k = s.meetK, say = t => ev && ev({ k: 'met', how: k, p, t }), all = n => { for (const q of folks(s)) xp(s, gx(s.cur) * n, ev, q); }; s.meet = null;
-    if (k === 'love') { s.crush = { p, love: 10, n: 0 }; s.flame = null; s.flirts = 0; s.dateT = s.t + 15 * 60000; note(s, `${s.name} met ${p.name}. Sparks flew!`); ev && ev({ k: 'crush', p }); return goHome(s); }
+    const f = palOf(s, p.pid);
+    if (k === 'love') { s.crush = { p, love: f ? 35 : 10, n: 0 }; feel(s, 'excited', 50, `Fell for ${p.name}`); if (f) { s.friends = s.friends.filter(q => q !== f); s.flame = null; s.flirts = 0; s.dateT = s.t + 15 * 60000; note(s, `${s.name} fell in love with old friend ${p.name}!`); ev && ev({ k: 'crush', p, pal: 1 }); return goHome(s); } s.flame = null; s.flirts = 0; s.dateT = s.t + 15 * 60000; note(s, `${s.name} met ${p.name}. Sparks flew!`); ev && ev({ k: 'crush', p }); return goHome(s); }
     if (k === 'hate') {
       if (rnd() < 0.75) { note(s, `${s.name} picked a fight with ${p.name}`); return startFight(s, { ...enemy(s.cur, false, true), n: p.name, riv: look(p, s) }, ev); }
-      all(0.5); s.mood = Math.max(0, s.mood - 3); say(`${p.name} stormed off!`);
+      all(0.5); s.mood = Math.max(0, s.mood - 3); if (rnd() < 0.3) { s.rival = null; befriend(s, p); feel(s, 'angry', -20); say(`${s.name} and ${p.name} made peace. Friends!`); } else { feel(s, 'angry', 12, `${p.name} was rude`); say(`${p.name} stormed off!`); }
     } else if (k === 'friend') {
-      all(1.5); s.mood = Math.min(100, s.mood + 8); const g = rnd();
+      all(1.5); s.mood = Math.min(100, s.mood + 8); feel(s, 'lonely', -22); const g = rnd();
+      if (!f) { befriend(s, p); say(`${s.name} and ${p.name} are friends now!`); return onward(s); }
+      if (f.sore) { if (rnd() < 0.5) { makeUp(s, f); say(`${s.name} and ${p.name} made up!`); } else say(`${p.name} is still upset`); return onward(s); }
+      if (rnd() < ((s.em.angry || 0) > 50 ? 0.25 : 0.06)) { fallOut(s, f); say(`${s.name} fell out with ${p.name}!`); return onward(s); }
+      bond(s, f, 10); if (rnd() < 0.6 && s.left > 0 && !unfit(s)) { s.pal = p.pid; say(`${p.name} comes along!`); return startDo(s, ev, pick(['fish', 'swim', 'sights', 'bugs', 'picnic', 'explore', 'forage'])); }
       if (g < 0.35) { s.larder.cake++; say(`${p.name} shared a cake!`); } else if (g < 0.6) { const n = Math.round(gx(s.cur)) + 3; s.coins += n; s.tot.coins += n; say(`${p.name} gave you $${fmt(n)}!`); } else say(`A nice chat with ${p.name}`);
     } else {
       s.flirts++; all(1.5);
-      if (rnd() < 0.3) { s.mood = Math.max(0, s.mood - 3); say(`${p.name} wasn't impressed`); } else { s.mood = Math.min(100, s.mood + 10); note(s, `${s.name} flirted with ${p.name}`); say(`${p.name} winked at ${s.name}!`); }
+      if (rnd() < 0.3) { s.mood = Math.max(0, s.mood - 3); feel(s, 'shame', 22, `${p.name} wasn't impressed`); say(`${p.name} wasn't impressed`); } else { s.mood = Math.min(100, s.mood + 10); feel(s, 'excited', 25, `${p.name} winked`); if (f) bond(s, f, 6); note(s, `${s.name} flirted with ${p.name}`); say(`${p.name} winked at ${s.name}!`); }
     }
     onward(s);
   }
@@ -404,7 +511,8 @@ const Sim = (() => {
   }
   function endDo(s, ev) {
     const k = s.doing.k, T = s.cur, luck = rnd(), cheer = n => { s.mood = Math.min(100, s.mood + n); }, food = (f, n = 1) => { s.larder[f] += n; }; let t = '';
-    s.doing = null;
+    s.doing = null; const buddy = s.pal && palOf(s, s.pal); s.pal = 0;
+    if (buddy) { bond(s, buddy, 8); for (const p of party(s)) { feel(p, 'lonely', -14); feel(p, 'excited', 15, `A day out with ${buddy.p.name}`); } } if (k === 'sights') for (const p of party(s)) feel(p, 'worry', -15); if (k === 'swim' || k === 'bugs') for (const p of party(s)) feel(p, 'angry', -15);
     if (k === 'chest' && luck < 0.15) { ev && ev({ k: 'mimic' }); return startFight(s, { ...enemy(T, false, true), n: 'Mimic', mim: 1 }, ev); }
     s.tot.did++;
     if (k === 'chest') { const n = Math.round((4 + rnd() * 6) * (1 + T * 0.6)); s.coins += n; s.tot.coins += n; t = `$${fmt(n)} in the chest!`; if (luck > 0.7) gain(s, makeItem(s, T, rollRar(1.2)), ev); }
@@ -432,10 +540,10 @@ const Sim = (() => {
   }
   function goDate(s) { s.mode = 'date'; s.timer = 120; s.dateT = s.t + 75 * 60000; s.fight = null; s.wantBoss = false; s.gift = s.own.flowers > 0; if (s.gift) s.own.flowers--; }
   function endDate(s, ev) {
-    const c = s.crush, g = 14 + rnd() * 8 + (s.mood > 70 ? 6 : 0) + (s.gift ? 14 : 0); c.love = Math.min(100, c.love + g); c.n++; s.mood = Math.min(100, s.mood + 20);
+    const c = s.crush, g = 14 + rnd() * 8 + (s.mood > 70 ? 6 : 0) + (s.gift ? 14 : 0); c.love = Math.min(100, c.love + g); c.n++; s.mood = Math.min(100, s.mood + 20); feel(s, 'loved', 40, `A date with ${c.p.name}`); feel(s, 'lonely', -40);
     ev && ev({ k: 'dated', love: c.love });
     if (c.love >= 100) {
-      s.mate = c.p; s.crush = null; s.eggT = 4 * H; note(s, `${s.mate.name} moved in with ${s.name}!`); makeRoom(s); outfit(s); ev && ev({ k: 'mate', p: s.mate });
+      s.mate = c.p; s.crush = null; s.eggT = 4 * H; note(s, `${s.mate.name} moved in with ${s.name}!`); feel(s, 'loved', 70, `${s.mate.name} moved in`); feel(s.mate, 'loved', 70, `Moved in with ${s.name}`); makeRoom(s); outfit(s); ev && ev({ k: 'mate', p: s.mate });
     } else if (c.n === 1) note(s, `${s.name} had a first date with ${c.p.name}`);
     goHome(s);
   }
@@ -448,7 +556,7 @@ const Sim = (() => {
   function flyNest(s) { const k = s.kids.filter(k => !k.egg && grown(k) && k.pid !== s.heir && s.t - k.born > k.life * 500).sort((a, b) => a.born - b.born)[0]; if (k) leave(s, k); }
   function layEgg(s, ev) {
     const a = s, b = s.mate, q = inherit(a, b), av = k => Math.round((a[k] * q.lean + b[k] * (1 - q.lean)) * 0.4), o = { str: av('str'), agi: av('agi'), vit: av('vit') };
-    const k = person(s, { ...o, inh: o.str + o.agi + o.vit, egg: s.t + H * 1000, gen: Math.max(a.gen, b.gen) + 1, hid: q.hid, kin: q.kin, pa: [a.pid, b.pid] }); dress(k, q.g);
+    const k = person(s, { ...o, inh: o.str + o.agi + o.vit, egg: s.t + H * 1000, gen: Math.max(a.gen, b.gen) + 1, hid: q.hid, kin: q.kin, pa: [a.pid, b.pid], trait: rnd() < 0.5 ? pick([a, b]).trait : Math.floor(rnd() * TRAITS.length) }); dress(k, q.g);
     s.kids.push(k); s.eggT = 12 * H; note(s, `${s.name} and ${b.name} have an egg!`); ev && ev({ k: 'egg' });
   }
   const CRIT = 3; // rounds of nursing a critical pet needs before it can start to recover
@@ -460,7 +568,7 @@ const Sim = (() => {
     s.tot.downs++; const kid = s.kids.includes(p) && !grown(p); p.hp = 0;
     if (!kid && rnd() < (elder(s, p) ? 0.12 : 0.03)) {
       if (folks(s).length > 1 && rnd() < 0.5) return true;
-      p.hurt = 1; p.heal = 0; p.wound = 0; p.crit = CRIT; note(s, `${p.name} barely escaped ${e.n}. Critical! Needs lots of nursing`); return false;
+      p.hurt = 1; p.heal = 0; p.wound = 0; p.crit = CRIT; feelAll(s, 'worry', 30, `Nearly lost ${p.name}`); note(s, `${p.name} barely escaped ${e.n}. Critical! Needs lots of nursing`); return false;
     }
     p.hurt = kid ? 2 : 1; p.heal = kid ? 1500 : 0; p.wound = 0; note(s, kid ? `${p.name} got knocked about by ${e.n}` : `${p.name} was badly hurt by ${e.n}. Needs nursing!`); return false;
   }
@@ -470,6 +578,9 @@ const Sim = (() => {
     if (e.boss && s.snap) { s.replay = { ...s.snap, cheers: f.cheers, end: f.end, t: s.t }; s.snap = null; }
     s.rest = Math.max(0, s.rest - 0.35); s.clean = Math.max(0, s.clean - 0.12);
     ev && ev({ k: 'end', r: f.end, boss: e.boss });
+    if (e.boss && f.end === 'win') for (const p of folks(s)) feel(p, 'proud', team.includes(p) ? 55 : 25, `Beat ${e.n}`);
+    if (f.end === 'flee' && !e.riv) feel(s, 'shame', 10, `Ran away from ${e.n}`); if (f.end === 'down') for (const p of team) { feel(p, 'worry', 20, `Beaten by ${e.n}`); feel(p, 'shame', 12, `Lost to ${e.n}`); }
+    if (e.riv) feel(s, f.end === 'win' ? 'proud' : 'angry', 25, `${f.end === 'win' ? 'Beat' : 'Lost to'} ${e.n}`);
     if (f.end === 'win') {
       const L = NERVE[s.nerve].loot * (1 + (f.p.luck || 0));
       for (const p of team) { const q = p === s ? f.p : (f.al || []).find(a => a.pid === p.pid); if (q && q.feast && p.hp > 0) p.hp = Math.min(q.max, p.hp + q.max * q.feast); }
@@ -522,10 +633,11 @@ const Sim = (() => {
       }
       const e = s.tot.bosses, want = s.gen > 1 || e >= 14 ? 4 : s.kids.length || e >= 10 ? 3 : s.mate || e >= 7 ? 2 : e ? 1 : 0;
       if (s.era < want) { s.era++; note(s, ERA[s.era].log); }
-      if (s.mate && s.eggT > 0) { if (s.fed > 20 && s.mood > 30 && canEgg(s)) s.eggT -= dt; if (s.eggT <= 0) { if (room(s) < 1) flyNest(s); if (room(s) > 0) layEgg(s, ev); else s.eggT = 600; } }
+      if (s.mate && s.eggT > 0) { if (s.fed > 20 && s.mood > 30 && canEgg(s)) s.eggT -= dt * (s.joy > 75 ? 1.3 : s.joy < 35 ? 0.5 : 1); if (s.eggT <= 0) { if (room(s) < 1) flyNest(s); if (room(s) > 0) layEgg(s, ev); else s.eggT = 600; } }
     }
     // Everyone learns a little just by living: about a level a day.
-    s.passT += dt; if (s.passT >= 60 && s.mode !== 'fight') { for (const p of all) if (!p.egg) xp(s, next(p.lvl) * 0.04 * s.passT / H, ev, p); s.passT = 0; }
+    s.passT += dt; if (s.passT >= 60 && s.mode !== 'fight') { for (const p of all) if (!p.egg) xp(s, next(p.lvl) * 0.04 * s.passT / H, ev, p); stir(s, s.passT / H, ev); s.passT = 0; }
+    if (s.visit && (s.t >= s.visit.end || s.mode !== 'home')) endVisit(s, ev);
     s.fed = Math.max(0, s.fed - h * 11 * slow * (away ? 1.15 : 1) * (1 + 0.08 * n) * (1 - cfq(s, 'fed')));
     s.clean = Math.max(0, s.clean - h * (9 * slow + s.poops.length * 1.5) * (s.soiled ? 2.5 : 1) * (s.fresh > s.t ? 0.4 : 1) * (1 - cfq(s, 'clean')));
     s.mood = Math.max(0, s.mood - h * (8 * slow + (s.fed <= 0) * 8 + (s.clean < 20) * 5 + s.sick * 5) * (1 - cfq(s, 'mood')));
@@ -542,7 +654,7 @@ const Sim = (() => {
       if (grown(p)) { if (p.loo <= 8 && here) p.going = 30; } // grown-ups hold on, then go and find the toilet
       else if (p.loo <= 0) {
         if (here && rnd() < (p.lvl < 5 ? 0.1 : p.lvl < 11 ? 0.3 : 0.5)) { p.going = 30; continue; } // now and then a little one makes it in time
-        p.loo = 100;
+        p.loo = 100; if (p.lvl >= 5) feel(p, 'shame', 18, 'Had an accident');
         if (here && s.poops.length < MAXPOO) { s.poops.push(Math.floor(4 + rnd() * (rooms(s) * 64 - 16))); ev && ev({ k: 'poo', p }); }
         else if (s.own.pants > 0) { s.own.pants--; ev && ev({ k: 'pants' }); }
         else { s.soiled = true; s.soiler = p.pid; }
@@ -573,24 +685,24 @@ const Sim = (() => {
     else if (s.mode === 'date') endDate(s, ev);
     else if (s.mode === 'walk') {
       const boss = s.wantBoss;
-      if (!boss && s.lvl >= 5 && s.t >= s.strT) return stranger(s, ev);
+      if (!boss && s.lvl >= 3 && s.t >= s.strT) return stranger(s, ev);
       if (!boss && rnd() < 0.45) return startDo(s, ev);
       s.left--; startFight(s, enemy(s.cur, boss, !boss && rnd() < 0.08), ev);
     } else if (s.mode === 'won') onward(s);
     else if (s.mode === 'back') { s.mode = 'home'; s.timer = s.lvl < 5 ? 25 : 60; }
     else if (s.mode === 'home') {
-      if (busy || all.some(p => p.going > 0)) return; // nobody leaves while somebody is on the toilet
+      if (busy || s.visit || all.some(p => p.going > 0)) return; // nobody leaves while somebody is on the toilet
       if (s.rest < 14 && !s.sick) { s.mode = 'sleep'; return; }
       if (!unfit(s) && s.hp / max > 0.85) sendOut(s); else s.timer = 5;
     }
   }
   const look = (s, h) => ({ pid: s.pid, stage: stage(s), sex: s.sex, ...s.dna, fur: s.fur, mark: s.mark, old: elder(h || s, s), weapon: s.gear.weapon && s.gear.weapon.k, wr: s.gear.weapon ? s.gear.weapon.r : 0, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
   const how = w => (w === 'battle' ? 'in ' : 'of ') + w;
-  function hatch(s, k, ev) { k.egg = 0; k.born = s.t; k.hp = stats(k, null, s).max; note(s, `${k.name} hatched. It's a ${k.sex === 'm' ? 'boy' : 'girl'}!${after(k) < 0 ? '' : ` Takes after ${k.kin.n[after(k)]}`}`); outfit(s); ev && ev({ k: 'born', p: k }); }
+  function hatch(s, k, ev) { for (const p of folks(s)) if (s.kids.includes(p) && !grown(p)) feel(p, 'jealous', 45, `${k.name} gets all the attention`); else feel(p, 'loved', 40, `Baby ${k.name} arrived`); k.egg = 0; k.born = s.t; k.hp = stats(k, null, s).max; note(s, `${k.name} hatched. It's a ${k.sex === 'm' ? 'boy' : 'girl'}!${after(k) < 0 ? '' : ` Takes after ${k.kin.n[after(k)]}`}`); outfit(s); ev && ev({ k: 'born', p: k }); }
   function promote(s, p) {
     if (s.mate === p) s.mate = null; else s.kids = s.kids.filter(k => k !== p);
     for (const k of P) s[k] = p[k];
-    s.heir = 0; s.crush = null; s.meet = null; s.doing = null; s.flame = null; s.rival = null; s.flirts = 0; s.fight = null; s.snap = null; s.wantBoss = false; s.dateT = s.t + 6 * H * 1000;
+    s.heir = 0; s.crush = null; s.meet = null; s.doing = null; s.pal = 0; s.visit = null; for (const f of s.friends) { f.bond *= 0.5; f.sore = 0; } s.flame = null; s.rival = null; s.flirts = 0; s.fight = null; s.snap = null; s.wantBoss = false; s.dateT = s.t + 6 * H * 1000;
     if (s.egg) { s.mode = 'egg'; s.timer = 60; s.egg = 0; } else { s.mode = 'home'; s.timer = 90; }
   }
   // Somebody dies. If it was the head of the house, the next in line takes over and keeps everything.
@@ -598,7 +710,7 @@ const Sim = (() => {
     s.past.push({ n: p.name, sex: p.sex, l: p.lvl, h: Math.round((s.t - p.born) / 3600000), w: why, k: p.kc, gen: p.gen });
     if (s.past.length > 60) { s.past.shift(); s.gv = Math.max(0, (s.gv || 0) - 1); }
     note(s, `${p.name} died ${how(why)}`); s.why = why;
-    const was = { name: p.name, why }, gear = SLOTS.map(k => p.gear[k]).filter(Boolean), head = p === s;
+    const id = p.pid, pa = p.pa, was = { name: p.name, why }, gear = SLOTS.map(k => p.gear[k]).filter(Boolean), head = p === s;
     if (!head) { if (s.mate === p) { s.mate = null; s.eggT = 0; s.dateT = s.t + 6 * H * 1000; } else s.kids = s.kids.filter(k => k !== p); }
     else {
       const to = heirOf(s); if (!to) { s.mode = 'dead'; s.fight = null; s.died = s.t; ev && ev({ k: 'dead' }); return; }
@@ -606,6 +718,7 @@ const Sim = (() => {
       if (why !== 'old age' && why !== 'battle') { s.peril = 0; s.sick = false; s.fed = Math.max(s.fed, 40); s.clean = Math.max(s.clean, 30); } // the neighbours help out
     }
     for (const i of gear) stash(s, i);
+    for (const q of folks(s)) feel(q, 'grief', pa.includes(q.pid) || q.pa.includes(id) || head && q === s ? 75 : 50, `Misses ${was.name}`);
     s.mood = Math.min(s.mood, 45); ev && ev({ k: 'pass', was, head });
   }
   function advance(s, now, busy, ev) {
@@ -639,7 +752,7 @@ const Sim = (() => {
       }
       else { p.hp = Math.min(mx, p.hp + mx * 0.35); if (p.hurt === 2) p.heal -= 300; }
     }
-    s.bandage = s.t + 600000; s.mood = Math.min(100, s.mood + 3);
+    s.bandage = s.t + 600000; s.mood = Math.min(100, s.mood + 3); feelAll(s, 'worry', -15);
   }
   function medicine(s) {
     if (s.potions > 0) s.potions--; else if (s.coins >= POTION) s.coins -= POTION; else return 'poor';
@@ -655,7 +768,7 @@ const Sim = (() => {
     if (g && g.one && s.own[k]) return 'owned'; if (s.coins < cost) return 'poor';
     s.coins -= cost; if (f) s.larder[k]++; else if (k === 'potion') s.potions++; else s.own[k] = (s.own[k] || 0) + 1; return '';
   }
-  function buyHouse(s) { const h = HOUSES[s.house + 1]; if (!h) return 'owned'; if (s.coins < h.cost) return 'poor'; s.coins -= h.cost; s.house++; s.mood = 100; s.poops = []; note(s, `Moved into a ${h.n.toLowerCase()}!`); return ''; }
+  function buyHouse(s) { const h = HOUSES[s.house + 1]; if (!h) return 'owned'; if (s.coins < h.cost) return 'poor'; s.coins -= h.cost; s.house++; s.mood = 100; s.poops = []; feelAll(s, 'excited', 60, 'A new home'); note(s, `Moved into a ${h.n.toLowerCase()}!`); return ''; }
   const price = i => sellVal(i) * 8;
   function rack(s) { // four pieces of gear, new every 4 hours
     if (!s.shop || s.t >= s.shop.t) s.shop = { t: s.t + 4 * H * 1000, items: SLOTS.map(sl => { const x = rnd(); return makeItem(s, s.zone, x < 0.08 ? 3 : x < 0.35 ? 2 : 1, sl); }) };
@@ -674,6 +787,6 @@ const Sim = (() => {
     for (const p of folks(s)) { const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(p) - (p.str + p.agi + p.vit))); p[stat] += g; best = Math.max(best, g); }
     return best;
   }
-  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, LOOKS, GENES, genes, shown, inherit, after, DO, startDo, stranger, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
+  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, LOOKS, GENES, genes, shown, inherit, after, DO, startDo, stranger, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer, FEEL, BAD, GOOD, TRAITS, FIX, PARTY, FAVOUR, feel, feelAll, worst, best, joy, joyAll, fixes, fix, coolFor, chatted, pals, palOf, closeness, befriend, fallOut, makeUp, invite, canHost, favour };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
