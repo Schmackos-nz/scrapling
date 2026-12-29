@@ -55,6 +55,7 @@ const Voice = (() => {
     const one = (len, a, b, c, con, vow, vol = 1, rough = 0) => { syl(ac, out, v, t, len, P * a, P * b, P * c, con, vow, V * vol, rough); t += len; };
     switch (mood) {
       case 'cheer': one(L * 1.1, 1, 1.25, 1.2, 'y', 'a', 1.1); one(L * 2.1, 1.3, 1.75, 1.35, pick(['h', 'p', 'y']), pick(['e', 'i', 'a']), 1.2); break;
+      case 'call': { const [c, vo] = v.words[0][0]; one(L * 1.2, 1.1, 1.3, 1.1, c, vo, 1.1); t += .04; one(L * 2.4, 1.2, 1.65, 1.5, c, vo, 1.2); break; } // their own two-note "over here!"
       case 'giggle': for (let i = 0, n = 4 + Math.floor(Math.random() * 3); i < n; i++) { one(.075, 1.5 - i * .05, 1.7 - i * .06, 1.3 - i * .04, 'h', pick(q.v), .8 - i * .06); t += .035; } break;
       case 'yelp': one(.13, 1.7, 2.1, 1.1, 'y', 'a', 1); break;
       case 'grunt': one(.1, .95, 1.05, .75, 'h', 'y', .8, .3); break;

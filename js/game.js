@@ -252,20 +252,20 @@
   function onEv(e, rep) {
     if (!rep && (replay || scr !== 'main') && ['hitE', 'hitP', 'dodge', 'wind', 'stun', 'block', 'save'].includes(e.k)) return;
     const E = rep ? replay.f : s.fight;
-    if (e.k === 'hitE') { float(84 + Math.random() * 24, SB + 42, fmt(e.d), e.cr || e.sup); if (e.zap) { zapT = .3; flashE = .1; snd.zap(); } else if (!e.burn && !e.thorn) { flashE = .1; lungeP[e.who || 0] = LUNGE; hitInfo[e.who || 0] = e; const bw = (e.who ? E.al[e.who - 1].look : rep ? replay.look : Sim.look(s, s)).weapon; if (bw === 4 || (bw === 2 && e.cr)) shake = Math.max(shake, .2); e.sup ? (snd.crit(), shake = .4, superT = .8) : e.cr ? snd.crit() : 0; bw == null ? snd.fist() : snd.weapon(bw, e.cr || e.sup); const lk = e.who ? E.al[e.who - 1].look : rep ? replay.look : Sim.look(s, s); if (e.sup) speak(lk, 'cheer'); else if (Math.random() < .16) speak(lk, 'grunt', { vol: .7 }); if (E.e.riv && Math.random() < .35) speak(E.e.riv, 'yelp', { at: .08, vol: .7 }); } }
-    else if (e.k === 'hitP') { float(8 + Math.random() * 14 + (e.who || 0) * 9, SB + 46, fmt(e.d), e.slam); flashP[e.who || 0] = .1; if (e.ko && e.who) say(`${E.al[e.who - 1].name} is down!`); lungeE = .22; if (e.slam) shake = .4; snd.hurt(); if (e.slam || Math.random() < .4) speak(e.who ? E.al[e.who - 1].look : rep ? replay.look : Sim.look(s, s), 'yelp', { vol: e.slam ? 1 : .7 }); if (E.e.riv && Math.random() < .4) speak(E.e.riv, 'grunt', { vol: .7 }); }
+    if (e.k === 'hitE') { float(84 + Math.random() * 24, SB + 42, fmt(e.d), e.cr || e.sup); if (e.zap) { zapT = .3; flashE = .1; snd.zap(); } else if (!e.burn && !e.thorn) { flashE = .1; lungeP[e.who || 0] = LUNGE; hitInfo[e.who || 0] = e; const bw = (e.who ? E.al[e.who - 1].look : rep ? replay.look : Sim.look(s, s)).weapon; if (bw === 4 || (bw === 2 && e.cr)) shake = Math.max(shake, .2); e.sup ? (snd.crit(), shake = .4, superT = .8) : e.cr ? snd.crit() : 0; bw == null ? snd.fist() : snd.weapon(bw, e.cr || e.sup); const lk = e.who ? E.al[e.who - 1].look : rep ? replay.look : Sim.look(s, s); if (e.sup && E.cheers.length) speak(lk, 'cheer'); } }
+    else if (e.k === 'hitP') { float(8 + Math.random() * 14 + (e.who || 0) * 9, SB + 46, fmt(e.d), e.slam); flashP[e.who || 0] = .1; if (e.ko && e.who) say(`${E.al[e.who - 1].name} is down!`); lungeE = .22; if (e.slam) shake = .4; snd.hurt(); const q = e.who ? E.al[e.who - 1] : E.p, m = q.max * .3; if (e.slam || (q.hp < m && q.hp + e.d >= m)) speak(e.who ? q.look : rep ? replay.look : Sim.look(s, s), 'yelp'); }
     else if (e.k === 'stun') { stunT = .9; snd.dizzy(); } else if (e.k === 'block') { float(12, SB + 40, 'BLOCK'); snd.block(); } else if (e.k === 'save') { float(8, SB + 34, 'SAVED!', 1); snd.level(); }
     else if (e.k === 'dodge') { float(12, SB + 46, 'MISS', e.slam); lungeE = .22; snd.dodge(); }
     else if (e.k === 'wind') { winding = 1.5; snd.wind(); say('Big attack! Tap to help dodge!', 1.6); }
     if (rep) return;
     if (e.k === 'meet') { if (!replay) fx = []; lootShow = null; if (e.boss) { snd.boss(); say(`${E.e.n}! Tap to cheer!`, 4); } else if (E.e.riv) say(`${s.name} fights ${E.e.n}!`); else if (E.e.mim) say('A mimic! Tap to cheer!'); else say(`${s.name} meets ${/^[AEIOU]/.test(E.e.n) ? 'an' : 'a'} ${E.e.n}`); }
-    else if (e.k === 'end') { winding = 0; if (e.r === 'win') { snd.win(); if (e.boss) everyoneSays('cheer', 1); else if (Math.random() < .4) sayAs(s, any(['happy', 'cheer']), { at: .2 }); if (e.boss) { say('BOSS BEATEN!', 6); } } else if (e.r === 'flee') { sayAs(s, 'yelp'); say(`${s.name} ran for it`); } else { snd.down(); sayAs(s, 'sad', { at: .5 }); say('Badly beaten!', 6); } save(); }
-    else if (e.k === 'loot') { lootShow = { it: e.it, a: 3 }; snd.loot(); say(`Found ${e.it.n}!`); }
+    else if (e.k === 'end') { winding = 0; if (e.r === 'win') { snd.win(); if (e.boss) everyoneSays('cheer', 1); if (e.boss) { say('BOSS BEATEN!', 6); } } else if (e.r === 'flee') { sayAs(s, 'yelp'); say(`${s.name} ran for it`); } else { snd.down(); sayAs(s, 'sad', { at: .5 }); say('Badly beaten!', 6); } save(); }
+    else if (e.k === 'loot') { lootShow = { it: e.it, a: 3 }; snd.loot(); if (e.it.r >= 3) sayAs(s, 'cheer', { at: .3 }); say(`Found ${e.it.n}!`); }
     else if (e.k === 'food') { snd.loot(); say(`Found ${e.f === 'potion' ? 'medicine' : Sim.FOOD[e.f].n.toLowerCase()}!`); }
-    else if (e.k === 'level') { const p = e.p || s; if (e.evo) { snd.evolve(); sayAs(p, 'cheer', { at: 1.6 }); act = { k: 'evolve', a: 0, d: 3, pid: p.pid }; say(p.lvl === Sim.GROWN ? `${p.name} is all grown up!` : `${p.name} evolved!`, 5); } else if (p === s) { snd.level(); sayAs(s, 'cheer', { at: .4 }); say(`Level up! Now ${s.lvl}`); } }
+    else if (e.k === 'level') { const p = e.p || s; if (e.evo) { snd.evolve(); sayAs(p, 'cheer', { at: 1.6 }); act = { k: 'evolve', a: 0, d: 3, pid: p.pid }; say(p.lvl === Sim.GROWN ? `${p.name} is all grown up!` : `${p.name} evolved!`, 5); } else if (p === s) { snd.level(); if (s.lvl % 5 === 0) sayAs(s, 'cheer', { at: .4 }); say(`Level up! Now ${s.lvl}`); } }
     else if (e.k === 'spark') { game = null; chatT = 1.6; turn = 0; e.how === 'hate' ? snd.wind() : snd.open(); say(e.how === 'hate' ? `Uh oh. It's ${e.p.name}!` : `${s.name} bumps into someone...`, 6); }
-    else if (e.k === 'do') { if (!replay) fx = []; say(`${DOING[e.d]}`, 4); sayAs(s, any(['happy', 'ask', 'chat']), { at: .3 }); }
-    else if (e.k === 'did') { snd.loot(); sayAs(s, any(['happy', 'cheer', 'giggle']), { at: .25 }); say(e.t, 4.5); }
+    else if (e.k === 'do') { if (!replay) fx = []; say(`${DOING[e.d]}`, 4); }
+    else if (e.k === 'did') { snd.loot(); say(e.t, 4.5); }
     else if (e.k === 'mimic') { snd.boss(); shake = .3; sayAs(s, 'gasp'); say('It has teeth!'); }
     else if (e.k === 'met') { e.how === 'hate' ? snd.no() : snd.ok(); say(e.t, 5); }
     else if (e.k === 'crush') { snd.win(); sayAs(s, 'flirt', { at: .5 }); say(`${s.name} fancies ${e.p.name}!`, 6); save(); }
@@ -278,8 +278,8 @@
     else if (e.k === 'pants') say('Changed into spare pants'); else if (e.k === 'robot') { snd.swish(); say('The robot swept up'); }
     else if (e.k === 'pass') { snd.down(); game = act = replay = null; fx = []; syncGraves(); home(); open(() => ({ title: 'Goodbye, ' + e.was.name, rows: [...Tx(`${e.was.name} died ${Sim.how(e.was.why)}.`), { l: '', txt: 1 }, ...(e.head ? Tx(`${s.name} now leads the family and keeps the house, the coins and all the gear.`) : Tx('The family will miss them. Their gear has been handed on.')), { l: '', txt: 1 }, R('Carry on', home)] })); save(); }
     else if (e.k === 'hatch') { snd.crack(); sayAs(s, 'cry', { at: .5 }); say(`${s.name} hatched!`, 5); }
-    else if (e.k === 'poo') { const w = wander.get(e.p.pid); if (w && s.mode === 'home') s.poops[s.poops.length - 1] = Math.round(clamp(w.x - 4, 2, Sim.rooms(s) * 64 - 10)); snd.poo(); sayAs(e.p, 'giggle', { at: .3 }); say(`${e.p.name} made a mess!`); }
-    else if (e.k === 'flush') { if (s.mode === 'home') { snd.flush(); say(`${e.p.name} feels much better`); } } else if (e.k === 'sick') { snd.call(); sayAs(s, 'sad', { at: .5 }); say(`${s.name} feels ill`); }
+    else if (e.k === 'poo') { const w = wander.get(e.p.pid); if (w && s.mode === 'home') s.poops[s.poops.length - 1] = Math.round(clamp(w.x - 4, 2, Sim.rooms(s) * 64 - 10)); snd.poo(); say(`${e.p.name} made a mess!`); }
+    else if (e.k === 'flush') { if (s.mode === 'home') { snd.flush(); say(`${e.p.name} feels much better`); } } else if (e.k === 'sick') { snd.call(); say(`${s.name} feels ill`); }
     else if (e.k === 'well') { snd.heal(); sayAs(s, 'happy', { at: .3 }); say(`${s.name} is all better!`); }
     else if (e.k === 'dead') bury();
   }
@@ -289,30 +289,36 @@
   }
 
   // ---------- background noise: who talks when, and the sounds of whatever is going on
-  const CUES = { chest: [[.25, 'rattle'], [.38, 'rattle'], [.5, 'rattle'], [.62, 'chest', 'gasp']], forage: [[.12, 'rustle'], [.3, 'pop'], [.38, 'munch'], [.5, 'pop'], [.58, 'munch', 'yum'], [.7, 'pop'], [.85, 'rustle']], fish: [[.08, 'cast'], [.35, 'splosh'], [.72, 'bite', 'gasp'], [.76, 'reel'], [.82, 'splash', 'cheer']], swim: [[.02, 0, 'cheer'], [.12, 'splash'], [.3, 'splosh', 'giggle'], [.45, 'splosh'], [.6, 'splash'], [.75, 'splosh', 'happy'], [.9, 'splosh']], sights: [[.08, 'bird'], [.3, 'sparkle', 'gasp'], [.5, 'bird'], [.7, 'bird', 'flirt']], bugs: [[.1, 'swish'], [.28, 'swish', 'giggle'], [.46, 'swish'], [.64, 'swish', 'happy'], [.85, 'found']], picnic: [[.12, 'munch', 'yum'], [.3, 'munch'], [.42, 0, 'chat'], [.58, 'munch'], [.72, 'munch', 'giggle']], explore: [[.32, 0, 'ask'], [.5, 'echo'], [.58, 'drip'], [.68, 'drip', 'yelp'], [.8, 'found', 'cheer']] };
-  let cueFor = null, cueAt = 0, beatT = 0, lastMode = '';
+  const CUES = { chest: [[.25, 'rattle'], [.38, 'rattle'], [.5, 'rattle'], [.62, 'chest', 'gasp']], forage: [[.12, 'rustle'], [.3, 'pop'], [.38, 'munch'], [.5, 'pop'], [.58, 'munch'], [.7, 'pop'], [.85, 'rustle']], fish: [[.08, 'cast'], [.35, 'splosh'], [.72, 'bite'], [.76, 'reel'], [.82, 'splash', 'cheer']], swim: [[.02, 0, 'cheer'], [.12, 'splash'], [.3, 'splosh'], [.45, 'splosh'], [.6, 'splash'], [.75, 'splosh'], [.9, 'splosh']], sights: [[.08, 'bird'], [.3, 'sparkle', 'gasp'], [.5, 'bird'], [.7, 'bird']], bugs: [[.1, 'swish'], [.28, 'swish'], [.46, 'swish'], [.64, 'swish'], [.85, 'found']], picnic: [[.12, 'munch'], [.3, 'munch'], [.58, 'munch'], [.72, 'munch']], explore: [[.5, 'echo'], [.58, 'drip'], [.68, 'drip'], [.8, 'found']] };
+  // Calling for you: soon after something starts to be needed, then only now and then. Also when left alone for a few minutes.
+  let cueFor = null, cueAt = 0, beatT = 0, lastMode = '', calling = null, callT = 4, asked = '', touched = 0, spoke = null;
+  const once = (key, fn) => { if (spoke !== key) { spoke = key; fn(); } };
+  function callOut(p, icon) { const w = wander.get(p.pid), near = s.hurt || !w || Math.abs(w.x - cam - 32) < 34, d = sayAs(p, icon === 'nurse' ? 'sad' : 'call', { vol: near ? 1.1 : .5 }); calling = { pid: p.pid, icon, end: T + Math.max(3, d + 2) }; return 1; }
   function ambience(dt) {
     if (scr !== 'main' || replay || !live()) return; const team = Sim.party(s), mode = game ? 'game' : act ? 'act' : s.mode;
-    if (s.mode !== lastMode) { if (lastMode && (s.mode === 'home' && lastMode === 'back' || s.mode === 'walk' && lastMode === 'home')) snd.door(); if (s.mode === 'sleep' && lastMode === 'home') sayAs(s, 'yawn'); lastMode = s.mode; chatT = Math.min(chatT, 2.5); }
+    if (s.mode !== lastMode) { if (lastMode && (s.mode === 'home' && lastMode === 'back' || s.mode === 'walk' && lastMode === 'home')) snd.door(); if (s.mode === 'sleep' && lastMode === 'home') sayAs(s, 'yawn'); if (s.mode === 'walk' && lastMode === 'home' && s.wantBoss) everyoneSays('cheer'); lastMode = s.mode; }
     chatT -= dt; beatT -= dt; const beat = (every, fn) => { if (beatT <= 0) { beatT = every; fn(); } };
     if (mode === 'game') { if (game.k === 'bath') beat(.28, () => { if (Math.random() < .5) snd.bubble(); }); return; }
     if (mode === 'act') {
-      if (act.k === 'eat') { beat(.42, snd.munch); if (chatT <= 0) { chatT = 1.8; sayAs(s, act.f === 'potion' ? 'sad' : 'yum'); } } else if (act.k === 'sweep') beat(.32, snd.swish); else if (act.k === 'change') beat(.5, snd.clothes);
-      else if (act.k === 'ball') { beat(.95, snd.boing); if (chatT <= 0) { chatT = 1.4; sayAs(any(Sim.folks(s)), 'giggle'); } } else if (act.k === 'cuddle' && chatT <= 0) { chatT = 1.3; sayAs(s, any(['giggle', 'flirt'])); } else if (act.k === 'cheer' && chatT <= 0) { chatT = 1.5; everyoneSays('cheer', .7); } return;
+      if (act.k === 'eat') { beat(.42, snd.munch); if (act.a > 1.5) once(act, () => sayAs(s, act.f === 'potion' ? 'sad' : 'yum')); } else if (act.k === 'sweep') beat(.32, snd.swish); else if (act.k === 'change') beat(.5, snd.clothes);
+      else if (act.k === 'ball') { beat(.95, snd.boing); once(act, () => sayAs(any(Sim.folks(s)), 'cheer')); } else if (act.k === 'cuddle') once(act, () => sayAs(s, 'giggle')); return;
     }
     if (mode === 'do') {
       const D = s.doing, u = 1 - s.timer / D.d; if (cueFor !== D) { cueFor = D; cueAt = u; } for (const [at, fx1, mood] of CUES[D.k]) if (at > cueAt && at <= u) { if (fx1) snd[fx1](); if (mood) sayAs(any(team), mood, { at: .1 }); } cueAt = u; return;
     }
-    if (mode === 'walk' || mode === 'back') { beat(.33, snd.step); if (chatT <= 0) { chatT = 4 + Math.random() * 5; sayAs(any(team), s.hurt ? 'sad' : any(['chat', 'happy', 'ask']), { vol: .7 }); } return; }
-    if ((mode === 'meet' || mode === 'date') && chatT <= 0) { // the two of them take turns
-      const other = mode === 'meet' ? s.meet : s.crush.p, k = mode === 'date' ? 'flirt' : s.meetK, mood = k === 'hate' ? 'angry' : k === 'friend' ? any(['chat', 'ask', 'happy', 'giggle']) : any(['flirt', 'flirt', 'giggle', 'ask']); chatT = sayAs(turn++ % 2 ? other : s, mood) + (mode === 'date' ? 1 + Math.random() * 2 : .25); return;
+    if (mode === 'walk' || mode === 'back') { beat(.33, snd.step); return; }
+    if (mode === 'meet' && turn < 2 && chatT <= 0) { // one line each
+      const k = s.meetK; chatT = sayAs(turn++ % 2 ? s.meet : s, k === 'hate' ? 'angry' : k === 'friend' ? 'happy' : 'flirt') + .5; return;
     }
-    if (mode === 'sleep') { if (chatT <= 0) { chatT = 3.6 + Math.random() * 2; sayAs(any(Sim.folks(s)), 'snore', { vol: .6 }); } return; }
+    if (mode === 'date') { once('date' + s.dateT, () => { const d = sayAs(s, 'flirt', { at: 1 }); sayAs(s.crush.p, 'giggle', { at: d + 1.6 }); }); return; }
+    if (mode === 'sleep') { if (chatT <= 0) { chatT = 25 + Math.random() * 25; sayAs(s, 'snore', { vol: .5 }); } return; }
     if (mode === 'egg') { if (s.timer < 8 && chatT <= 0) { chatT = 1.6; snd.rattle(); } return; }
-    if (mode === 'home' && chatT <= 0) {
-      const near = Sim.folks(s).filter(p => { const w = wander.get(p.pid); return s.hurt ? p === s : w && Math.abs(w.x - cam - 32) < 34; }); chatT = 6 + Math.random() * 8; if (!near.length) return;
-      const p = any(near), low = p.hurt || s.sick ? 'sad' : s.fed < 25 || s.mood < 25 ? 'sad' : s.rest < 20 ? any(['yawn', 'tired']) : '', mood = seated(p) ? 'strain' : low || (p.lvl < 5 ? any(['coo', 'giggle', 'happy', 'coo']) : any(['chat', 'chat', 'ask', 'happy', 'giggle'])), d = sayAs(p, mood, { vol: .8 }), q = any(near.filter(x => x !== p && !seated(x)));
-      if (d && q && !low && Math.random() < .6) { const e = sayAs(q, any(['chat', 'happy', 'giggle', 'ask']), { at: d + .15, vol: .8 }); if (Math.random() < .4 && !seated(p)) speak({ ...Sim.look(p, s) }, any(['chat', 'happy']), { at: d + e + .4, vol: .8 }); }
+    if (mode === 'home') {
+      callT -= dt; const al = need3(), top1 = ['nurse', 'feed', 'wash', 'bed', 'play'].find(k => al.includes(k)) || ''; if (top1 && top1 !== asked) callT = Math.min(callT, 2); asked = top1;
+      if (callT > 0) return; const F = Sim.folks(s), kid = F.filter(p => p.lvl < 11 && !p.hurt);
+      if (top1) { const p = top1 === 'nurse' ? F.find(q => q.hurt === 1) || s : top1 === 'wash' && s.soiled ? Sim.byId(s, s.soiler) || s : kid.length && Math.random() < .5 ? any(kid) : s; callT = callOut(p, top1) ? 75 + Math.random() * 45 : 5; }
+      else if (T - touched > 180) { callT = callOut(kid.length ? any(kid) : any(F), 'care') ? 200 + Math.random() * 100 : 5; }
+      else callT = 5;
     }
   }
   // ---------- menus
@@ -411,7 +417,7 @@
       R('Graveyard', () => open(M.graves)), R('Start over', () => open(() => ({ title: 'Start over?', rows: [...Tx(`${s.name}${Sim.everyone(s).length > 1 ? ' and the whole family' : ''} will leave for good, with everything you own. This can't be undone.`), R('Keep playing', back), R('Say goodbye', () => { home(); naming(); })] })))] }),
     log: () => ({ title: 'Journal', rows: s.log.slice().reverse().flatMap(e => { const d = new Date(e.t); return [{ l: d.toLocaleDateString('en', { weekday: 'short' }) + ' ' + d.getHours() + ':' + ('' + d.getMinutes()).padStart(2, '0'), txt: 1, dim: 1 }, ...Tx(e.m), { l: '', txt: 1 }]; }).concat(s.log.length ? [] : Tx('Nothing yet.')) }),
     graves: () => ({ title: 'Graveyard', rows: meta.graves.length ? meta.graves.flatMap(g => [{ l: g.n, right: 'level ' + g.l, txt: 1 }, ...Tx(`${g.gen ? 'Generation ' + g.gen + '. ' : ''}Lived ${g.h < 48 ? g.h + ' hours' : Math.round(g.h / 24) + ' days'}, won ${g.k} fights. Died ${Sim.how(g.w)}.`, { dim: 1 }), { l: '', txt: 1 }]) : Tx('Empty. Keep it that way.') }),
-    help: () => ({ title: 'How to play', rows: Tx('Your pet hatches, then goes out by itself, even while this page is closed: fighting, fishing, foraging, swimming, hunting for chests and more. All of it earns experience, and so does the passing of time. Finds are put on if they are better.\n \nYour job is CARE: feed, clean, heal, play and put to bed. A hungry, filthy, tired or sad pet stays home. Tap a bar to jump straight to it, or tap the level to see experience. Everyone wanders the house; tap < or > to look in other rooms, or tap somebody to hear them talk. Voices follow looks, so families sound alike.\n \nLOO: grown-ups find the toilet by themselves. Anyone under level 20 may go wherever they are, and you clean up. Use CARE, Clean, Potty break to beat them to it.\n \nREST: your pet falls asleep when nearly worn out, or you can put it to bed early. Tap a sleeping pet to guard its dream: pop the bad energy, and let the good things drift in. Fill the bar and the dream turns sweet: rest is 50 times faster until fully rested.\n \nBadly hurt? Use CARE, Heal. Injury, illness or an empty belly will kill in under a day. A deadly blow in battle has an even chance of being survived in critical condition, which takes three rounds of nursing.\n \nTap during a fight to cheer. Cheers charge a super hit and help dodge big boss attacks.\n \nFAMILY: strangers turn up now and then. Some become rivals, some friends. A grown pet (level 20) may flirt, and in time fall in love. After enough dates they move in together, fight side by side and have eggs. Babies inherit their looks from both parents, some more from one than the other. Children join in from level 5.\n \nPets live 9 to 12 days. When one dies, the partner and then the children take over and keep everything. If nobody is left, you start again.\n \nFAMILY also holds the gear. Spend coins in the SHOP. A bigger house holds more children.\n \nBeat bosses and grow your family, and the world on screen will gain colour.\n \nOn a keyboard: A next, B choose, C back.') })
+    help: () => ({ title: 'How to play', rows: Tx('Your pet hatches, then goes out by itself, even while this page is closed: fighting, fishing, foraging, swimming, hunting for chests and more. All of it earns experience, and so does the passing of time. Finds are put on if they are better.\n \nYour job is CARE: feed, clean, heal, play and put to bed. A hungry, filthy, tired or sad pet stays home. Tap a bar to jump straight to it, or tap the level to see experience. Everyone wanders the house; tap < or > to look in other rooms, or tap somebody to hear them talk. If one calls out, the bubble shows what is wanted. Voices follow looks, so families sound alike.\n \nLOO: grown-ups find the toilet by themselves. Anyone under level 20 may go wherever they are, and you clean up. Use CARE, Clean, Potty break to beat them to it.\n \nREST: your pet falls asleep when nearly worn out, or you can put it to bed early. Tap a sleeping pet to guard its dream: pop the bad energy, and let the good things drift in. Fill the bar and the dream turns sweet: rest is 50 times faster until fully rested.\n \nBadly hurt? Use CARE, Heal. Injury, illness or an empty belly will kill in under a day. A deadly blow in battle has an even chance of being survived in critical condition, which takes three rounds of nursing.\n \nTap during a fight to cheer. Cheers charge a super hit and help dodge big boss attacks.\n \nFAMILY: strangers turn up now and then. Some become rivals, some friends. A grown pet (level 20) may flirt, and in time fall in love. After enough dates they move in together, fight side by side and have eggs. Babies inherit their looks from both parents, some more from one than the other. Children join in from level 5.\n \nPets live 9 to 12 days. When one dies, the partner and then the children take over and keep everything. If nobody is left, you start again.\n \nFAMILY also holds the gear. Spend coins in the SHOP. A bigger house holds more children.\n \nBeat bosses and grow your family, and the world on screen will gain colour.\n \nOn a keyboard: A next, B choose, C back.') })
   };
   function itemRow(i, worn) { const p = person(); return R(i.n + (i.up ? ' +' + i.up : ''), () => open(() => itemMenu(i.id)), { sub: brief(i), ic: iconOf(i), ink: inkOf(i), right: worn ? '' : (d => d > 0.05 ? '+' + fmt(d) : '')(Sim.itemPower(p, i, s) - (p.gear[i.slot] ? Sim.itemPower(p, p.gear[i.slot], s) : 0)) }); }
   const iconOf = i => ({ weapon: Art.weapon, hat: Art.hat, armour: Art.armourIcon, charm: Art.charm })[i.slot][i.k];
@@ -711,6 +717,7 @@
     rest.filter(front).forEach(draw);
     if (s.soiled || s.clean < 20) for (let i = 0; i < 3; i++) S(petX - 10 + i * 10, FLOOR - 24 + (Math.floor(T * 4) + i) % 3, 3);
     if (s.sick && Math.floor(T * 2) % 2) spr(Art.ghost, 50 - ox, 18, { ghost: 1 });
+    if (calling && T < calling.end) { const w = wander.get(calling.pid), p = Sim.byId(s, calling.pid); if (w && p) { const X = Math.round((w.x - cam) * 2), Y = SB + (p === s ? FLOOR : depth(p)) * 2 - bodyOf(Sim.look(p, s)).s.h * 2 - 26 - Math.floor(T * 4) % 2; if (X > -8 && X < 136) { const x0 = clamp(X - 9, 1, 108); rect(x0, Y, 19, 17, 3); rect(x0 + 1, Y + 1, 17, 15, 0); rect(clamp(X, 4, 122), Y + 17, 3, 2, 3); fine(Art.icon[calling.icon], x0 + 4, Y + 3); } } }
     ox = 0; const v = viewRoom(), last = Sim.rooms(s) - 1, blink = Math.floor(T * 2) % 2; // peek next door
     if (v > 0) { text('<', 2, SB + 30); if (blink && s.poops.some(x => x < v * 64)) text('!', 9, SB + 30); } if (v < last) { text('>', 121, SB + 30); if (blink && s.poops.some(x => x >= (v + 1) * 64)) text('!', 116, SB + 30); }
   }
@@ -841,12 +848,12 @@
     if (s.mode === 'sleep') return newGame('dream');
     if (s.mode === 'egg') { s.timer -= 1; shake = .15; return snd.tick(); }
     if (s.mode === 'fight') { if (Sim.cheer(s.fight)) { beep([1600, 0, .025]); float(20 + Math.random() * 16, SB + 38, '*'); } return; }
-    if (s.mode === 'home' && !act && !s.hurt) { if (hop <= 0) { hop = .5; const at = p => { const w = wander.get(p.pid); return w ? Math.abs(w.x - (px0 == null ? wander.get(s.pid).x : px0)) : 99; }, p = Sim.folks(s).sort((a, b) => at(a) - at(b))[0]; if (!sayAs(p, p.hurt || s.sick ? 'sad' : p.lvl < 5 ? any(['coo', 'giggle']) : any(['happy', 'giggle', 'ask', 'chat']))) beep([1300, 0, .04], [1700, .05, .05]); chatT = Math.max(chatT, 4); s.mood = Math.min(100, s.mood + .3); } }
+    if (s.mode === 'home' && !act && !s.hurt) { if (hop <= 0) { hop = .5; const at = p => { const w = wander.get(p.pid); return w ? Math.abs(w.x - (px0 == null ? wander.get(s.pid).x : px0)) : 99; }, p = Sim.folks(s).sort((a, b) => at(a) - at(b))[0]; if (!sayAs(p, p.hurt || s.sick ? 'sad' : p.lvl < 5 ? any(['coo', 'giggle']) : any(['happy', 'giggle', 'ask', 'chat']))) beep([1300, 0, .04], [1700, .05, .05]); calling = null; s.mood = Math.min(100, s.mood + .3); } }
   }
   let drag = null, rub = null;
   const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
   cv.addEventListener('pointerdown', e => {
-    wakeAudio(); if (!s) return; const [x, y] = pos(e); try { cv.setPointerCapture(e.pointerId); } catch { } rub = [x, y]; drag = { x, y, y0: y, moved: 0, off: menu ? menu.off : 0, fresh: scr };
+    wakeAudio(); touched = T; if (!s) return; const [x, y] = pos(e); try { cv.setPointerCapture(e.pointerId); } catch { } rub = [x, y]; drag = { x, y, y0: y, moved: 0, off: menu ? menu.off : 0, fresh: scr };
     if (scr !== 'main') return;
     if (replay) { replay = null; fx = []; return; }
     if (game && (y < SY || y > 159 + D || (x > 112 && y < SY + 14 && y >= SY))) { game = null; msgT = 0; snd.tick(); if (y <= 159 + D) return; }
@@ -987,7 +994,7 @@
   // ---------- go
   size(); s = load(KEY, null); if (s && s.v !== 1) s = null; if (s) { askSex = !s.sex && s.mode !== 'dead'; if (!s.sex) s.sex = 'f'; Sim.migrate(s); }
   if (s) { if (s.mode === 'dead') scr = 'dead'; else catchUp(); } else naming();
-  window.Scrapling = { get cam() { return cam; }, talk, snd, speak, get ac() { return ac; }, get bus() { return bus; }, get xpT() { return xpT; }, wander, showRoom, show, get menu() { return menu; }, get tune() { return tune; }, get act() { return act; }, get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
+  window.Scrapling = { get cam() { return cam; }, talk, snd, speak, get calling() { return calling; }, set touched(v) { touched = v; }, set callT(v) { callT = v; }, get ac() { return ac; }, get bus() { return bus; }, get xpT() { return xpT; }, wander, showRoom, show, get menu() { return menu; }, get tune() { return tune; }, get act() { return act; }, get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
