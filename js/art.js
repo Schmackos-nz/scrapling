@@ -98,6 +98,7 @@ const Art = (() => {
     full(`...+.... ..++..+. .+++.++. .+.++++. ++..+.++ +++..+++`), full(`++..+.+. ..+++..+ +.+..++. .++.+.++ +..+++..`)];
 
   const icon = {
+    care: full(`..##...##.. .#oo#.#oo#. #oooo#oooo# #ooooooooo# #ooooooooo# #ooooooooo# .#ooooooo#. ..#ooooo#.. ...#ooo#... ....#o#.... .....#.....`),
     feed: full(`#.#.#..##.. #.#.#.#oo#. #.#.#.#oo#. #####.#oo#. .###..#oo#. ..#....##.. ..#....##.. ..#....##.. ..#....##.. ..#....##.. ..#....##..`),
     wash: full(`....#...... ...#o#...#. ..#ooo#.#o# ..#ooo#..#. .#ooooo#... #ooooooo#.. #o+ooooo#.# #o++oooo#.. .#o+++o#... ..#####.... ...........`),
     nurse: full(`...#####... ...#...#... ########### #ooooooooo# #oooo#oooo# #oooo#oooo# #oo#####oo# #oooo#oooo# #oooo#oooo# #ooooooooo# ###########`),

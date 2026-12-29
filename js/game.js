@@ -1,7 +1,7 @@
 (() => {
   // The screen is 128 wide and as tall as the window needs (182 at least). All extra height goes to the scene:
   // scenes are drawn in a 64x48 stage; OY rows are added above it and the rest below. HZ is where wall meets floor.
-  const W = 128, SY = 28, SW = 64, FLOOR = 44;
+  const W = 128, SY = 16, SW = 64, FLOOR = 44;
   let H = 182, D = 0, SH = 48, OY = 0, HZ = FLOOR + 1, SB = SY, FRONT = 0;
   const KEY = 'scrapling1', META = 'scrapling-meta';
   const cv = document.getElementById('lcd'), cx = cv.getContext('2d'), small = document.createElement('canvas'), sx = small.getContext('2d');
@@ -9,7 +9,7 @@
   // Two layers: buf/mask for fine print, sc for the chunky scene. Each holds a tone, an ink and a light level.
   let buf, bufC, bufS, mask, cur, cur3, sc, scC, scS;
   function layout(h) {
-    H = Math.max(182, h); D = H - 182; const more = D >> 1; SH = 48 + more; OY = Math.round(more * .7); FRONT = more - OY; HZ = FLOOR + 1 - Math.round(more * .25); SB = SY + OY * 2;
+    H = Math.max(182, h); D = H - 182; const more = (D + 12) >> 1; SH = 48 + more; OY = Math.round(more * .7); FRONT = more - OY; HZ = FLOOR + 1 - Math.round(more * .25); SB = SY + OY * 2;
     const n = W * H, m = SW * SH; buf = new Uint8Array(n); bufC = new Uint8Array(n); bufS = new Float32Array(n); mask = new Uint8Array(n); cur = new Float32Array(n); cur3 = new Float32Array(n * 3); sc = new Uint8Array(m); scC = new Uint8Array(m); scS = new Float32Array(m);
     small.width = W; small.height = H; img = sx.createImageData(W, H);
   }
@@ -170,7 +170,8 @@
   }
 
   // ---------- ui state
-  const ALL = ['feed', 'wash', 'nurse', 'play', 'bed', 'shop', 'bag', 'family', 'quest', 'more'], CW = W / 5, colX = i => Math.round((i % 5) * CW);
+  // Four buttons along the bottom and a small menu in the top corner. The five bars open their own kind of care.
+  const ALL = ['care', 'family', 'quest', 'shop', 'more'], BW = W / 4, CW = W / 5, colX = i => Math.round((i % 5) * CW);
   const He = p => p.sex === 'm' ? 'He' : 'She', his = p => p.sex === 'm' ? 'his' : 'her', him = p => p.sex === 'm' ? 'him' : 'her';
   let who = 0, askSex = false; const person = () => Sim.folks(s).find(p => p.pid === who) || s;
   let sel = -1, scr = 'main', menu = null, stack = [], game = null, act = null, msg = '', msgT = 0;
@@ -235,13 +236,18 @@
   const start = (k, d, x = {}) => { home(); act = { k, a: 0, d, ...x }; };
   const M = {
     feed: () => ({ title: 'Feed', rows: Object.keys(Sim.FOOD).map(k => { const f = Sim.FOOD[k], q = s.larder[k]; return R(f.n, () => { const r = Sim.feed(s, k); if (r === 'full') { snd.no(); home(); say(`${s.name} is full`); } else if (r) { snd.no(); say('Not enough coins'); menu.err = 'Not enough coins'; } else { snd.ok(); start('eat', 2.4, { f: k }); save(); } }, { sub: f.d, right: !f.cost ? 'free' : q ? 'x' + q : '$' + f.cost, ic: Art.food[k], ink: BY.food[k], dim: f.cost && !q && s.coins < f.cost }); }) }),
-    wash: () => ({ title: 'Wash', rows: [
+    // Everything a pet needs in one list. Urgent jobs come first, and jobs that don't need doing aren't listed.
+    care: () => {
+      const F = Sim.folks(s), al = need3(), hurt = F.some(p => p.hurt || p.hp < Sim.stats(p, null, s).max * .95) || s.sick, to = (l, k, sub, wakes = true) => R(l, () => care(() => open(M[k]), wakes), { sub, alert: al.includes(k) }), pct = v => Math.round(v) + '%';
+      const heal = to('Heal', 'nurse', s.sick ? 'Someone is ill' : F.some(p => p.hurt === 1) ? 'Someone is badly hurt!' : 'Bandage or medicine', false);
+      return { title: 'Care', rows: [...(hurt && al.includes('nurse') ? [heal] : []), to('Feed', 'feed', 'Fed ' + pct(s.fed)), to('Clean', 'wash', `Clean ${pct(s.clean)}, toilet ${pct(s.loo)}`), to('Play', 'play', 'Mood ' + pct(s.mood)), to('Bed', 'bed', s.mode === 'sleep' ? 'Asleep' : 'Rested ' + pct(s.rest), false), ...(hurt && !al.includes('nurse') ? [heal] : [])] }; },
+    wash: () => ({ title: 'Clean', rows: [
       R('Bath', () => { home(); game = { k: 'bath', p: 0, bub: [] }; msgT = 0; }, { sub: `Clean ${Math.round(s.clean)}%` + (s.own.soap ? `. Fancy soap x${s.own.soap}` : s.fresh > s.t ? '. Still fresh' : '') }),
-      R('Change pants', () => { if (!s.soiled) { snd.no(); home(); return say('Those pants are fine'); } s.soiled = false; s.clean = Math.min(100, s.clean + 25); s.mood = Math.min(100, s.mood + 5); snd.ok(); start('change', 2); save(); }, { sub: s.soiled ? 'There was an accident!' : 'No accidents', alert: s.soiled }),
+      ...(s.soiled ? [R('Change pants', () => { s.soiled = false; s.clean = Math.min(100, s.clean + 25); s.mood = Math.min(100, s.mood + 5); snd.ok(); start('change', 2); save(); }, { sub: 'There was an accident!', alert: true })] : []),
       R('Potty break', () => { const n = Sim.potty(s); if (!n) { snd.no(); menu.err = 'Nobody needs to go'; return; } snd.ok(); home(); look2 = 2; lookT = 5 + n * 6; say(n > 1 ? 'Everyone to the toilet!' : 'Off to the toilet!'); save(); }, { sub: `Toilet ${Math.round(s.loo)}%. ${Sim.grown(s) ? 'Little ones need reminding' : 'Go now and avoid a mess'}`, alert: Sim.folks(s).some(p => !Sim.grown(p) && p.loo < 25) }),
-      R('Sweep the floor', () => { if (!s.poops.length) { snd.no(); home(); return say('Already spotless'); } start('sweep', 1.6); snd.ok(); }, { sub: s.poops.length ? `${s.poops.length} to clear. Or tap them` : 'Nothing to clear', alert: s.poops.length > 2 })] }),
+      ...(s.poops.length ? [R('Sweep the floor', () => { start('sweep', 1.6); snd.ok(); }, { sub: `${s.poops.length} to clear. Or tap them`, alert: s.poops.length > 2 })] : [])] }),
     nurse: () => { const F = Sim.folks(s), bad = F.filter(p => p.hurt === 1), rec = F.filter(p => p.hurt === 2), now = Sim.needsNurse(s), st = bad.length ? bad.map(p => p.crit ? `${p.name} is CRITICAL: ${p.crit} more round${p.crit > 1 ? 's' : ''} of nursing needed.` : `${p.name} is badly hurt! Bandage now.`).join(' ') : s.sick ? `${s.name} is ill. Give medicine.` : rec.length ? rec.map(p => `${p.name} is recovering: ${Math.max(1, Math.ceil(p.heal / 60))} min left.`).join(' ') : F.length > 1 ? 'Everyone is healthy.' : 'Healthy.', low = F.some(p => p.hp < Sim.stats(p, null, s).max * .95); const wait = Math.ceil((s.bandage - s.t) / 60000);
-      return { title: 'Nurse', rows: [...Tx(st + (s.peril > 1 ? ` Danger ${Math.round(s.peril)}%.` : '')),
+      return { title: 'Heal', rows: [...Tx(st + (s.peril > 1 ? ` Danger ${Math.round(s.peril)}%.` : '')),
         R('Bandage', () => { if (!now && wait > 0) { snd.no(); menu.err = `Wait ${wait} min`; return; } if (!bad.length && !rec.length && !low) { snd.no(); menu.err = 'Nothing to patch up'; return; } home(); game = { k: 'patch', n: 0, at: 0 }; say('Tap each wound'); }, { sub: !now && wait > 0 ? `Ready in ${wait} min` : bad.length ? 'Free' : 'Free. Heals 35%', alert: now }),
         R('Medicine', () => { if (!s.sick && !bad.length && !rec.length && !low) { snd.no(); menu.err = 'Not needed'; return; } if (Sim.medicine(s)) { snd.no(); menu.err = 'Not enough coins'; return; } snd.ok(); start('eat', 2.4, { f: 'potion' }); save(); }, { sub: 'Cures illness, heals 40%', right: s.potions ? 'x' + s.potions : '$' + Sim.POTION, alert: s.sick }),
       ] }; },
@@ -255,7 +261,7 @@
         ...(s.own.music ? [R('Dance', () => { const fresh = !(s.t < s.danceT); if (fresh) { s.danceT = s.t + 40 * 60000; s.mood = Math.min(100, s.mood + 22); } start('dance', 17.5); playTune(); say('Dance time!'); save(); }, { sub: s.t < s.danceT ? 'Just for fun. Mood boost later' : 'To the music box! Big mood boost' })] : []),
         ...(s.own.ball ? [R('Play catch', () => { if (s.t < s.toyT) { snd.no(); menu.err = `Again in ${Math.ceil((s.toyT - s.t) / 60000)} min`; return; } s.toyT = s.t + 40 * 60000; s.mood = Math.min(100, s.mood + 22); snd.win(); start('ball', 4); say('Wheee!'); save(); }, { sub: 'Toy time! Big mood boost' })] : []),
         R('Cuddle', () => { if (s.t < s.cuddle) { snd.no(); home(); return say(`${s.name} wriggles free`); } s.cuddle = s.t + 1200000; s.mood = Math.min(100, s.mood + 12); snd.ok(); start('cuddle', 2.4); }, { sub: `Mood ${Math.round(s.mood)}%` })] }; },
-    bag: () => { const p = person(), F = Sim.folks(s); return { title: `Bag  $${fmt(s.coins)}`, rows: [
+    bag: () => { const p = person(), F = Sim.folks(s); return { title: `Gear  $${fmt(s.coins)}`, rows: [
       ...(F.length > 1 ? [R('Dressing: ' + p.name, () => { who = F[(F.indexOf(p) + 1) % F.length].pid; snd.tick(); refresh(); }, { sub: 'Choose to switch' })] : []),
       ...Sim.SLOTS.map(sl => { const i = p.gear[sl]; return i ? itemRow(i, true) : { l: 'No ' + sl, txt: 1, pad: 1 }; }),
       { l: `Spare ${s.bag.length}/${Sim.BAG}`, txt: 1, head: 1 }, ...s.bag.slice().sort((a, b) => Sim.itemPower(p, b, s) - Sim.itemPower(p, a, s)).map(i => itemRow(i)),
@@ -272,6 +278,7 @@
       ...Tx(`New stock in ${m < 60 ? m + ' min' : Math.ceil(m / 60) + 'h'}.`, { dim: 1 })] }; },
     family: () => { const c = s.crush, wait = Math.ceil((s.dateT - s.t) / 60000), rows = [];
       const row = p => p.egg ? R(p.name + "'s egg", () => open(() => M.one(p.pid)), { sub: `Hatches in ${Math.max(1, Math.ceil((p.egg - s.t) / 60000))} min` }) : R(p.name, () => open(() => M.one(p.pid)), { sub: `${p === s ? 'Head of house' : p === s.mate ? 'Partner' : Sim.mine(s, p) ? (p.sex === 'm' ? 'Son' : 'Daughter') : 'Relative'}, level ${p.lvl}${p.crit ? ', critical' : p.hurt ? ', hurt' : Sim.elder(s, p) ? ', old' : ''}`, alert: p.hurt === 1 });
+      if (s.mode !== 'egg') rows.push(R('Gear and bag', () => { who = s.pid; open(M.bag); }, { sub: `${s.bag.length} spare item${s.bag.length === 1 ? '' : 's'}` }));
       rows.push(...Sim.everyone(s).map(row), { l: `Home: ${Sim.everyone(s).length} of ${Sim.HOUSES[s.house].room} places`, txt: 1, dim: 1 });
       if (c) rows.push({ l: 'Love', txt: 1, head: 1 }, ...Tx(`${c.p.name}: ${Math.round(c.love)}%`), { bar: c.love / 100, ink: 'sPink', txt: 1, l: '' }, R('Go on a date', () => { const bad = Sim.unfit(s); if (s.mode !== 'home') { menu.err = s.mode === 'sleep' ? 'Asleep' : 'Out already'; return snd.no(); } if (wait > 0) { menu.err = `Wait ${wait} min`; return snd.no(); } if (bad) { menu.err = `${He(s)} ${bad}`; return snd.no(); } Sim.goDate(s); snd.win(); home(); say('Off on a date!'); }, { sub: (wait > 0 ? `Next in ${wait} min` : 'Ready') + (s.own.flowers ? `. Flowers x${s.own.flowers}` : '. Flowers help') }));
       else if (!s.mate) rows.push(...Tx(s.mode === 'egg' ? '' : !Sim.grown(s) ? `${s.name} can find love once grown up, at level ${Sim.GROWN}.` : Sim.canMeet(s) ? `${s.name} may meet someone while out exploring.` : '', { dim: 1 }));
@@ -299,12 +306,12 @@
         R('Nerve: ' + N.n, () => { s.nerve = (s.nerve + 1) % 3; snd.tick(); refresh(); }, { sub: N.d }),
         R('Area: ' + (s.at < 0 ? 'Auto' : Sim.zoneName(s.at)), () => { s.at = s.at >= s.zone ? -1 : s.at + 1; snd.tick(); refresh(); }, { sub: s.at < 0 ? 'Picks the best to handle' : 'Always goes here' }),
         ...(s.replay ? [R('Replay last boss', () => { const r = s.replay; home(); fx = []; replay = { f: JSON.parse(JSON.stringify(r.f)), look: r.look, acc: 0, end: 0 }; replay.f.cheers = r.cheers.slice(); snd.boss(); }, { sub: `${s.replay.f.e.n}: ${s.replay.end === 'win' ? 'won' : 'lost'}` })] : [])] }; },
-    more: () => ({ title: 'More', rows: [R('Journal', () => open(M.log)), R('How to play', () => open(M.help)), R('Sound: ' + (meta.sound ? 'On' : 'Off'), () => { meta.sound = !meta.sound; saveMeta(); snd.ok(); refresh(); }),
+    more: () => ({ title: 'Menu', rows: [R('Journal', () => open(M.log)), R('How to play', () => open(M.help)), R('Sound: ' + (meta.sound ? 'On' : 'Off'), () => { meta.sound = !meta.sound; saveMeta(); snd.ok(); refresh(); }),
       ...(s.seen ? [R('Screen: ' + Sim.ERA[era()].n, () => { const n = (era() + 1) % (s.seen + 1); s.view = n === s.seen ? null : n; snd.tick(); refresh(); }, { sub: s.seen < 4 ? 'More looks to discover' : 'Every look discovered' })] : [{ l: 'Screen: Grey', txt: 1 }, ...Tx('Perhaps there is more to see out there...', { dim: 1 })]),
       R('Graveyard', () => open(M.graves)), R('Start over', () => open(() => ({ title: 'Start over?', rows: [...Tx(`${s.name}${Sim.everyone(s).length > 1 ? ' and the whole family' : ''} will leave for good, with everything you own. This can't be undone.`), R('Keep playing', back), R('Say goodbye', () => { home(); naming(); })] })))] }),
     log: () => ({ title: 'Journal', rows: s.log.slice().reverse().flatMap(e => { const d = new Date(e.t); return [{ l: d.toLocaleDateString('en', { weekday: 'short' }) + ' ' + d.getHours() + ':' + ('' + d.getMinutes()).padStart(2, '0'), txt: 1, dim: 1 }, ...Tx(e.m), { l: '', txt: 1 }]; }).concat(s.log.length ? [] : Tx('Nothing yet.')) }),
     graves: () => ({ title: 'Graveyard', rows: meta.graves.length ? meta.graves.flatMap(g => [{ l: g.n, right: 'level ' + g.l, txt: 1 }, ...Tx(`${g.gen ? 'Generation ' + g.gen + '. ' : ''}Lived ${g.h < 48 ? g.h + ' hours' : Math.round(g.h / 24) + ' days'}, won ${g.k} fights. Died ${Sim.how(g.w)}.`, { dim: 1 }), { l: '', txt: 1 }]) : Tx('Empty. Keep it that way.') }),
-    help: () => ({ title: 'How to play', rows: Tx('Your pet hatches, then goes out to fight without any help, even while this page is closed. Finds are put on if they are better.\n \nYour job is care. Feed, wash, change, sweep up and play. A hungry, filthy, tired or sad pet stays home. Tap a bar to jump straight to it. Everyone wanders the house; tap < or > to look in other rooms.\n \nLOO: grown-ups find the toilet by themselves. Anyone under level 20 may go wherever they are, and you clean up. Use WASH, Potty break to beat them to it.\n \nBED: your pet falls asleep when nearly worn out, or you can put it to bed early. Tap a sleeping pet to guard its dream: pop the bad energy, and let the good things drift in. Fill the bar and the dream turns sweet: rest is 50 times faster until fully rested.\n \nBadly hurt? Bandage it with NURSE. Injury, illness or an empty belly will kill in under a day. A deadly blow in battle has an even chance of being survived in critical condition, which takes three rounds of nursing.\n \nTap during a fight to cheer. Cheers charge a super hit and help dodge big boss attacks.\n \nFAMILY: a grown pet (level 20) will meet someone while exploring. After enough dates they move in together, fight side by side and have eggs. Children join in from level 5.\n \nPets live 9 to 12 days. When one dies, the partner and then the children take over and keep everything. If nobody is left, you start again.\n \nSpend coins in the SHOP. A bigger house holds more children.\n \nBeat bosses and grow your family, and the world on screen will gain colour.\n \nOn a keyboard: A next, B choose, C back.') })
+    help: () => ({ title: 'How to play', rows: Tx('Your pet hatches, then goes out to fight without any help, even while this page is closed. Finds are put on if they are better.\n \nYour job is CARE: feed, clean, heal, play and put to bed. A hungry, filthy, tired or sad pet stays home. Tap a bar to jump straight to it. Everyone wanders the house; tap < or > to look in other rooms.\n \nLOO: grown-ups find the toilet by themselves. Anyone under level 20 may go wherever they are, and you clean up. Use CARE, Clean, Potty break to beat them to it.\n \nREST: your pet falls asleep when nearly worn out, or you can put it to bed early. Tap a sleeping pet to guard its dream: pop the bad energy, and let the good things drift in. Fill the bar and the dream turns sweet: rest is 50 times faster until fully rested.\n \nBadly hurt? Use CARE, Heal. Injury, illness or an empty belly will kill in under a day. A deadly blow in battle has an even chance of being survived in critical condition, which takes three rounds of nursing.\n \nTap during a fight to cheer. Cheers charge a super hit and help dodge big boss attacks.\n \nFAMILY: a grown pet (level 20) will meet someone while exploring. After enough dates they move in together, fight side by side and have eggs. Children join in from level 5.\n \nPets live 9 to 12 days. When one dies, the partner and then the children take over and keep everything. If nobody is left, you start again.\n \nFAMILY also holds the gear. Spend coins in the SHOP. A bigger house holds more children.\n \nBeat bosses and grow your family, and the world on screen will gain colour.\n \nOn a keyboard: A next, B choose, C back.') })
   };
   function itemRow(i, worn) { const p = person(); return R(i.n + (i.up ? ' +' + i.up : ''), () => open(() => itemMenu(i.id)), { sub: brief(i), ic: iconOf(i), ink: inkOf(i), right: worn ? '' : (d => d > 0.05 ? '+' + fmt(d) : '')(Sim.itemPower(p, i, s) - (p.gear[i.slot] ? Sim.itemPower(p, p.gear[i.slot], s) : 0)) }); }
   const iconOf = i => ({ weapon: Art.weapon, hat: Art.hat, armour: Art.armourIcon, charm: Art.charm })[i.slot][i.k];
@@ -336,7 +343,8 @@
       i.up >= 9 ? L('Fully upgraded', '') : R('Upgrade +13%', () => { if (!Sim.upgrade(s, i)) { snd.no(); menu.err = 'Not enough coins'; return; } snd.level(); refresh(); save(); }, { right: '$' + fmt(cost), dim: s.coins < cost, sub: `You have $${fmt(s.coins)}` }),
       ...(worn ? [] : [R('Sell', () => { Sim.sell(s, id); snd.loot(); back(); save(); }, { right: '$' + Sim.sellVal(i) })])] };
   }
-  function choose(i) { sel = i; snd.tick(); const k = ALL[i]; if (game) game = null; if (['feed', 'wash', 'play'].includes(k)) care(() => open(M[k])); else if (k === 'nurse' || k === 'bed') care(() => open(M[k]), false); else open(M[k]); }
+  function show(k) { snd.tick(); game = null; if (['feed', 'wash', 'play'].includes(k)) care(() => open(M[k])); else if (k === 'care' || k === 'bed') care(() => open(M[k]), false); else open(M[k]); }
+  function choose(i) { sel = i; show(ALL[i]); }
 
   // ---------- mini games
   function newGame(k) {
@@ -607,9 +615,10 @@
 
   function hud() {
     const al = need3(), bl = Math.floor(T * 3) % 2;
-    ALL.forEach((k, i) => { const x = colX(i), y = i < 5 ? 0 : 162 + D, on = sel === i, hot = al.includes(k) && bl, inv = on || hot; if (inv) inked(hot ? 'sRed' : 'accent', () => rect(x + 1, y, 24, 19, 3)); inked(BY.icon[k], () => fine(Art.icon[k], x + 7, y + 1, inv)); tiny(k, x + 13 - tinyw(k) / 2, y + 13, inv ? 0 : 3); });
-    rect(0, 20, W, 1, 3); rect(0, 160 + D, W, 1, 3);
-    const z = s.mode === 'date' ? 'On a date' : s.mode === 'meet' ? 'Hello there' : Sim.out(s) ? Sim.zoneName(s.cur) : s.mode === 'sleep' ? 'Asleep' : s.mode === 'egg' ? 'Egg' : s.hurt ? 'In bed' : ROOMS[viewRoom()]; tiny('LV' + s.lvl + ' ' + z, 1, 22); const c = '$' + fmt(s.coins); tiny(c, W - 1 - tinyw(c), 22);
+    ALL.slice(0, 4).forEach((k, i) => { const x = i * BW, y = 162 + D, inv = sel === i || (k === 'care' && al.length && bl); if (inv) rect(x + 1, y, BW - 2, 20, 3); fine(Art.icon[k], x + 11, y + 1, inv); tiny(k, x + 16 - tinyw(k) / 2, y + 14, inv ? 0 : 3); });
+    { const on = sel === 4; if (on) rect(W - 15, 0, 15, 14, 3); for (let i = 0; i < 3; i++) rect(W - 12, 3 + i * 3, 9, 2, on ? 0 : 3); rect(W - 16, 0, 1, 14, 3); }
+    rect(0, 14, W, 1, 3); rect(0, 160 + D, W, 1, 3);
+    const z = s.mode === 'date' ? 'On a date' : s.mode === 'meet' ? 'Hello there' : Sim.out(s) ? Sim.zoneName(s.cur) : s.mode === 'sleep' ? 'Asleep' : s.mode === 'egg' ? 'Egg' : s.hurt ? 'In bed' : ROOMS[viewRoom()]; tiny('LV' + s.lvl + ' ' + z, 2, 5); const c = '$' + fmt(s.coins); tiny(c, W - 19 - tinyw(c), 5);
     const mx = Sim.stats(s).max, hp = s.fight ? s.fight.p.hp : s.hp; tiny('HP', 1, 127 + D); bar(11, 126 + D, 74, 7, hp / mx, hp / mx < .3 ? 'sRed' : 'sGreen'); const h = fmt(Math.min(hp, mx)) + '/' + fmt(mx); tiny(h, W - 1 - tinyw(h), 127 + D);
     [['FED', s.fed], ['CLEAN', s.clean], ['MOOD', s.mood], ['REST', s.rest], ['LOO', s.loo]].forEach(([n, v], i) => { const x = colX(i) + 1, low = v < 25 && bl; tiny(n, x, 136 + D); if (!low) bar(x, 142 + D, 23, 5, v / 100); });
     const m = msgT > 0 ? msg : idle(), over = tw(m) - 124; if (over > 0) text(m, 2 - over * clamp(Math.abs((T * .4) % 2 - 1) * 1.6 - .3, 0, 1), 150 + D); else ctext(m, 150 + D);
@@ -673,11 +682,11 @@
     wakeAudio(); if (!s) return; const [x, y] = pos(e); try { cv.setPointerCapture(e.pointerId); } catch { } rub = [x, y]; drag = { x, y, y0: y, moved: 0, off: menu ? menu.off : 0, fresh: scr };
     if (scr !== 'main') return;
     if (replay) { replay = null; fx = []; return; }
-    if (game && (y < 21 || y > 159 + D || (x > 112 && y < SY + 14 && y >= SY))) { game = null; msgT = 0; snd.tick(); if (y >= 21 && y <= 159 + D) return; }
+    if (game && (y < SY || y > 159 + D || (x > 112 && y < SY + 14 && y >= SY))) { game = null; msgT = 0; snd.tick(); if (y <= 159 + D) return; }
     if (game) { const g = game, a = x / 2, b = (y - SB) / 2; if (g.k === 'bath') { scrub(5); snd.tick(); } else if (g.k === 'dream') { const o = dreamNear(a, b, 8); if (o) dreamPop(o); } else if (g.k === 'smash') smashHit(); else if (g.k === 'dodge') { g.x = clamp(g.x + (x > W / 2 ? 1 : -1), 0, 4); snd.tick(); } else if (g.k === 'echo') { if (b > 26 && b < 50) echoPress(clamp(Math.floor(a / 21.4), 0, 2)); } else if (g.k === 'patch') { const [u, v] = spots()[g.n]; if (Math.hypot(u - a, v - b) < 8) patch(); } return; }
     if (act) { if (act.k === 'dance' && act.a > .5) act = null; return; }
-    if (y < 21) return choose(clamp(x / CW | 0, 0, 4)); if (y > 159 + D) return choose(5 + clamp(x / CW | 0, 0, 4)); sel = -1;
-    if (y >= 134 + D && y < 149 + D) return choose([0, 1, 3, 4, 1][clamp(x / CW | 0, 0, 4)]);
+    if (y > 159 + D) return choose(clamp(x / BW | 0, 0, 3)); if (y < SY + 4 && x > W - 22) return choose(4); sel = -1;
+    if (y >= 134 + D && y < 149 + D) return show(['feed', 'wash', 'play', 'bed', 'wash'][clamp(x / CW | 0, 0, 4)]);
     if (y >= SY && y < SY + SH * 2) { if (s.mode === 'home') { if (!s.hurt && (x < 13 || x > 114) && y > SB + 12 && y < SB + 56 && (x < 13 ? viewRoom() > 0 : viewRoom() < Sim.rooms(s) - 1)) return peek(x < 13 ? -1 : 1); const a = x / 2 + cam, b = (y - SB) / 2, i = s.poops.findIndex(p => a >= p - 3 && a <= p + 9 && b > pooY(p) - 13 && b < pooY(p) + 5); if (i >= 0) { s.poops.splice(i, 1); s.clean = Math.min(100, s.clean + 2); s.mood = Math.min(100, s.mood + 1); snd.ok(); say(s.poops.length ? `Scooped! ${s.poops.length} left` : 'All clean!'); return save(); } } poke(); }
   });
   cv.addEventListener('pointermove', e => {
@@ -808,7 +817,7 @@
   // ---------- go
   size(); s = load(KEY, null); if (s && s.v !== 1) s = null; if (s) { askSex = !s.sex && s.mode !== 'dead'; if (!s.sex) s.sex = 'f'; Sim.migrate(s); }
   if (s) { if (s.mode === 'dead') scr = 'dead'; else catchUp(); } else naming();
-  window.Scrapling = { get cam() { return cam; }, wander, showRoom, get tune() { return tune; }, get act() { return act; }, get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
+  window.Scrapling = { get cam() { return cam; }, wander, showRoom, show, get menu() { return menu; }, get tune() { return tune; }, get act() { return act; }, get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
