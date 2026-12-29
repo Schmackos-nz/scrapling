@@ -11,6 +11,7 @@ No build step: open `index.html`.
 - `js/sim.js` all rules, no DOM. Runs live, for catch-up after time away, and in Node. The head of the family is the save object itself; the mate and children are smaller objects with the same personal fields (`P`).
 - `js/art.js` sprites and fonts as text, in three tones.
 - `js/ink.js` what colour each tone becomes once the screen can show it.
+- `js/voice.js` gibberish voices, built live from a creature's looks (style, pitch, pace and its own few words).
 - `js/game.js` drawing (128 wide, as tall as the window), menus, mini games, input, saving (localStorage).
 - `node test/balance.js [owners|neglect|pace|family [runs [days]]]` plays weeks of real time with different kinds of owner.
 - `node test/sheet.js out.html` puts every sprite on one page.

@@ -584,7 +584,7 @@ const Sim = (() => {
       if (!unfit(s) && s.hp / max > 0.85) sendOut(s); else s.timer = 5;
     }
   }
-  const look = (s, h) => ({ stage: stage(s), sex: s.sex, ...s.dna, fur: s.fur, mark: s.mark, old: elder(h || s, s), weapon: s.gear.weapon && s.gear.weapon.k, wr: s.gear.weapon ? s.gear.weapon.r : 0, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
+  const look = (s, h) => ({ pid: s.pid, stage: stage(s), sex: s.sex, ...s.dna, fur: s.fur, mark: s.mark, old: elder(h || s, s), weapon: s.gear.weapon && s.gear.weapon.k, wr: s.gear.weapon ? s.gear.weapon.r : 0, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
   const how = w => (w === 'battle' ? 'in ' : 'of ') + w;
   function hatch(s, k, ev) { k.egg = 0; k.born = s.t; k.hp = stats(k, null, s).max; note(s, `${k.name} hatched. It's a ${k.sex === 'm' ? 'boy' : 'girl'}!${after(k) < 0 ? '' : ` Takes after ${k.kin.n[after(k)]}`}`); outfit(s); ev && ev({ k: 'born', p: k }); }
   function promote(s, p) {
