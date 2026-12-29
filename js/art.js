@@ -133,6 +133,14 @@ const Art = (() => {
     tree: full(`......#####...... ....##ooooo##.... ...#oooooooooo#.. ..#ooo+ooooooo#.. .#oooooooo+oooo#. .#oo+oooooooooo#. #ooooooo+oooo+oo# #oooooooooooooo+# .#oo+ooooo+ooo+#. ..##ooooooooo+#.. ....##o++++##.... ......#####......`),
     piano: full(`#################### #++++++++++++++++++# #++++++++++++++++++# #################### #o#o##o#o#o##o#o#o#o #oooooooooooooooooo# #################### .##..............##. .##..............##. .##..............##.`)
   };
+  const wild = {
+    chest: full(`.##############. #oooooo##oooooo# #oooooo##oooooo# ################ #++++++##++++++# #ooooo#oo#ooooo# #oooooo##oooooo# #oooooooooooooo# #oooooooooooooo# ################`),
+    open: full(`.##############. #++++++++++++++# #++++++++++++++# #++++++++++++++# ################ #.o.oo.oo.oo.o.# ################ #oooooo##oooooo# #ooooo#oo#ooooo# #oooooo##oooooo# #oooooooooooooo# #oooooooooooooo# ################`),
+    mimic: full(`..################.. .#oooooooooooooooo#. #ooo###oooooo###ooo# #ooo#.#oooooo#.#ooo# #ooo###oooooo###ooo# #oooooooooooooooooo# #################### #.#.##.#.##.#.##.#.# ##################.# #++++++++++++++++++# #++++++++++++++++++# #.#.##.#.##.#.##.#.# #################### #oooooooo##oooooooo# #oooooooo##oooooooo# #oooooooooooooooooo# .##################.`),
+    fish: full(`..#####...# .#ooooo#.## #o#ooooo##o #ooooooo+oo .#ooo++#.## ..#####...#`),
+    fly: full(`##.#.## #o#.#o# #oo#oo# .##o##. #oo#oo# .##.##.`),
+    bush: full(`.....######....... ...##oooooo##..... ..#ooooooo+oo###.. .#oo+oooooooooooo# #ooooooo+oooo+ooo# #oo+oooooooooooo+# #oooooo+ooo+ooooo# .#++oooooooo+++##. ..##############..`)
+  };
   const nasty = half(`#..... ##..## .#####  .##### ##oo## ###o## ###### ##o#o# .##o#o ..#### .#..#.`);
   const sheep = full(`...####.... ..#oooo##.. .#ooooooo## .#oooooo#### #ooooooo#o## #ooooooo#### .#oooooo##. ..######... ..#.#.#....`);
   const grave = half(`.....### ...##ooo ..#ooooo .#oooo## .#oooo## .#oo#### .#oooo## .#oooo## .#oooo## .#oooooo .#oooo++ .#ooo+++ ########`);
@@ -145,6 +153,6 @@ const Art = (() => {
   const font = F.map((h, i) => { let c = h.match(/../g).map(x => parseInt(x, 16)); if (i === 0) return [0, 0, 0]; while (c.length > 1 && !c[0]) c.shift(); while (c.length > 1 && !c[c.length - 1]) c.pop(); return c; });
   const tinySrc = 'A25755 B65656 C34443 D65556 E74647 F74644 G34553 H55755 I72227 J11152 K55655 L44447 M57755 N65555 O25552 P65644 Q25563 R65655 S34216 T72222 U55557 V55552 W55775 X55255 Y55222 Z71247 075557 126227 271747 371717 455711 574717 647757 771122 875757 975717 .00002 :02020 /11244 %51245 +02720 -00700 !22202 ?71202 \'22000 $36236 ,00024';
   const tiny = {}; tinySrc.split(' ').forEach(s => { tiny[s[0]] = [...s.slice(1)].map(Number); });
-  return { pets, weapon, hat, armourIcon, charm, food, poop, cup, bowl, furn, nasty, sheep, goods, foe, boss, prop, icon, grave, ghost, rock, plaster, font, tiny };
+  return { pets, weapon, hat, armourIcon, charm, food, poop, cup, bowl, wild, furn, nasty, sheep, goods, foe, boss, prop, icon, grave, ghost, rock, plaster, font, tiny };
 })();
 if (typeof module !== 'undefined') module.exports = Art;

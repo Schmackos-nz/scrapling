@@ -103,10 +103,11 @@ const Sim = (() => {
   // Fills in anything an older save lacks.
   function migrate(s) {
     const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0,
-      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, began: s.born };
+      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, began: s.born, doing: null, passT: 0, strT: 0, meetK: 'love', flirts: 0, flame: null, rival: null };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
+    s.tot.did = s.tot.did || 0;
     // Partner, children and sweetheart need the newer fields too, not only the head of the house.
-    for (const p of [s, s.mate, ...s.kids, s.crush && s.crush.p, s.meet]) if (p) { if (!Number.isFinite(p.loo)) p.loo = 80; if (!Number.isFinite(p.going)) p.going = 0; if (!Number.isFinite(p.crit)) p.crit = 0; }
+    for (const p of [s, s.mate, ...s.kids, s.crush && s.crush.p, s.meet, s.flame, s.rival]) if (p) { if (!Number.isFinite(p.loo)) p.loo = 80; if (!Number.isFinite(p.going)) p.going = 0; if (!Number.isFinite(p.crit)) p.crit = 0; }
     return s;
   }
   const fullname = (s, sex) => { const used = [s, s.mate, ...s.kids, ...s.past.slice(-6).map(p => ({ name: p.n }))].filter(Boolean).map(p => p.name), f = NAMES[sex].filter(n => !used.includes(n)); return pick(f.length ? f : NAMES[sex]); };
@@ -304,15 +305,15 @@ const Sim = (() => {
     if (!boss && s.crush && s.t >= s.dateT) return goDate(s);
     if (boss) { s.cur = s.zone; s.wantBoss = true; s.left = 1; }
     else {
-      s.wantBoss = false; s.left = 6;
+      s.wantBoss = false; s.left = 8;
       if (s.at >= 0) s.cur = Math.min(s.at, s.zone);
       else { s.cur = s.zone; while (s.cur > 0 && odds(s, s.cur, false, true) < 0.85) s.cur--; }
       if (s.cur === s.zone && bossReady(s) && NERVE[s.nerve].boss < 1 && odds(s, s.zone, true) >= NERVE[s.nerve].boss) { s.wantBoss = true; s.left = 1; }
     }
     s.mode = 'walk'; s.timer = 4;
   }
-  function goHome(s) { s.mode = 'back'; s.timer = 3; s.fight = null; s.snap = null; s.wantBoss = false; }
-  const out = s => ['walk', 'fight', 'won', 'back', 'meet', 'date'].includes(s.mode);
+  function goHome(s) { s.mode = 'back'; s.timer = 3; s.fight = null; s.snap = null; s.wantBoss = false; s.doing = null; }
+  const out = s => ['walk', 'do', 'fight', 'won', 'back', 'meet', 'date'].includes(s.mode);
 
   // Youngsters can only grow as fast as their age allows.
   const capOf = (s, p) => { if (p === s || p === s.mate) return 999; const h = (s.t - p.born) / 3600000; return h < 6 ? 4 : h < 18 ? 10 : h < 36 ? 19 : 999; };
@@ -334,9 +335,64 @@ const Sim = (() => {
   const canEgg = s => s.mate && (!elder(s, s) && !elder(s, s.mate) || !future(s));
   const room = s => HOUSES[s.house].room - everyone(s).length;
   const furOf = (a, b, k, n) => rnd() < 0.12 ? Math.floor(rnd() * n) : pick([a, b])[k];
-  function newcomer(s) {
-    const T = Math.max(0, s.zone - 2), lvl = Math.max(GROWN, s.lvl - Math.floor(rnd() * 4)), g = {}; for (const sl of SLOTS) g[sl] = makeItem(s, T, rnd() < 0.4 ? 1 : 0, sl);
-    const p = person(s, { sex: s.sex === 'm' ? 'f' : 'm', lvl, gear: g, gen: s.gen, form: pick(['brute', 'dasher', 'bulwark']), born: s.t - rnd() * 24 * H * 1000 });
+  // Strangers turn up every few hours. Rivals and friends come at any age; romance needs a grown, single pet,
+  // starts with flirting, and only turns into love after a few of those.
+  function stranger(s, ev) {
+    const single = canMeet(s), last = single && elder(s, s), x = rnd(); let k = x < (single ? 0.35 : 0.55) ? 'hate' : x < (single ? 0.55 : 1) ? 'friend' : 'flirt';
+    if (last && rnd() < 0.6) k = 'love'; else if (k === 'flirt' && s.flirts > 0 && rnd() < 0.05 + 0.1 * s.flirts) k = 'love';
+    const sw = k === 'flirt' || k === 'love', old = sw ? s.flame : k === 'hate' ? s.rival : null, p = old && rnd() < 0.6 ? old : newcomer(s, !sw);
+    if (sw) s.flame = p; if (k === 'hate') s.rival = p;
+    s.strT = s.t + (last ? 0.5 : 1.5 + rnd() * 2.5) * H * 1000; s.meet = p; s.meetK = k; s.mode = 'meet'; s.timer = 12; ev && ev({ k: 'spark', p, how: k });
+  }
+  function endMeet(s, ev) {
+    const p = s.meet, k = s.meetK, say = t => ev && ev({ k: 'met', how: k, p, t }), all = n => { for (const q of folks(s)) xp(s, gx(s.cur) * n, ev, q); }; s.meet = null;
+    if (k === 'love') { s.crush = { p, love: 10, n: 0 }; s.flame = null; s.flirts = 0; s.dateT = s.t + 15 * 60000; note(s, `${s.name} met ${p.name}. Sparks flew!`); ev && ev({ k: 'crush', p }); return goHome(s); }
+    if (k === 'hate') {
+      if (rnd() < 0.75) { note(s, `${s.name} picked a fight with ${p.name}`); return startFight(s, { ...enemy(s.cur, false, true), n: p.name, riv: look(p, s) }, ev); }
+      all(0.5); s.mood = Math.max(0, s.mood - 3); say(`${p.name} stormed off!`);
+    } else if (k === 'friend') {
+      all(1.5); s.mood = Math.min(100, s.mood + 8); const g = rnd();
+      if (g < 0.35) { s.larder.cake++; say(`${p.name} shared a cake!`); } else if (g < 0.6) { const n = Math.round(gx(s.cur)) + 3; s.coins += n; s.tot.coins += n; say(`${p.name} gave you $${fmt(n)}!`); } else say(`A nice chat with ${p.name}`);
+    } else {
+      s.flirts++; all(1.5);
+      if (rnd() < 0.3) { s.mood = Math.max(0, s.mood - 3); say(`${p.name} wasn't impressed`); } else { s.mood = Math.min(100, s.mood + 10); note(s, `${s.name} flirted with ${p.name}`); say(`${p.name} winked at ${s.name}!`); }
+    }
+    onward(s);
+  }
+  // ---- things to do out there besides fighting. Food goes to the larder: feeding stays the owner's job.
+  // Each is [chance, seconds, experience in fights' worth]
+  const DO = { forage: [16, 14, 1.4], explore: [18, 16, 1.9], chest: [9, 12, 1.4], fish: [15, 18, 1.8], swim: [12, 15, 1.4], sights: [11, 14, 1.4], bugs: [10, 13, 1.4], picnic: [9, 14, 1.1] };
+  const gx = T => 4 * Math.pow(1.45, T);
+  function startDo(s, ev, k) {
+    if (!k) { let x = rnd() * 100; for (k in DO) if ((x -= DO[k][0]) < 0) break; }
+    s.doing = { k, d: DO[k][1] }; s.mode = 'do'; s.timer = DO[k][1]; s.left--; ev && ev({ k: 'do', d: k });
+  }
+  function endDo(s, ev) {
+    const k = s.doing.k, T = s.cur, luck = rnd(), cheer = n => { s.mood = Math.min(100, s.mood + n); }, food = (f, n = 1) => { s.larder[f] += n; }; let t = '';
+    s.doing = null;
+    if (k === 'chest' && luck < 0.15) { ev && ev({ k: 'mimic' }); return startFight(s, { ...enemy(T, false, true), n: 'Mimic', mim: 1 }, ev); }
+    s.tot.did++;
+    if (k === 'chest') { const n = Math.round((4 + rnd() * 6) * (1 + T * 0.6)); s.coins += n; s.tot.coins += n; t = `$${fmt(n)} in the chest!`; if (luck > 0.7) gain(s, makeItem(s, T, rollRar(1.2)), ev); }
+    else if (k === 'forage') { cheer(1); if (luck < 0.3) { food('berry'); t = 'Found some berries!'; } else if (luck < 0.33) { s.potions++; t = 'Found healing herbs!'; } else t = pick(['A tasty mushroom!', 'Munched some leaves', 'A pocket full of nuts']); }
+    else if (k === 'fish') { if (luck < 0.25) { food('meat'); t = 'A big one! That is dinner'; } else if (luck < 0.35) { t = 'Caught an old boot'; } else t = pick(['A tiddler. Put it back', 'A shiny little fish!', 'It got away!']); cheer(1); }
+    else if (k === 'swim') { s.clean = Math.min(100, s.clean + 4); cheer(2); t = 'Splish splash! Fresh and clean'; }
+    else if (k === 'sights') { cheer(4); t = 'What a view!'; }
+    else if (k === 'bugs') { cheer(2); t = pick(['Caught a butterfly!', 'So close!', 'A rare blue one!']); }
+    else if (k === 'picnic') { cheer(2); for (const p of party(s)) { const m = stats(p, null, s).max; p.hp = Math.min(m, p.hp + m * 0.15); } t = 'A lovely picnic. Feeling better'; }
+    else if (T === s.zone && !bossReady(s)) { s.kills[T] = (s.kills[T] || 0) + 4; t = 'Found tracks! The boss is closer'; }
+    else t = pick(['Mapped a secret path', 'Found an odd old statue', 'Nothing but echoes']);
+    const team = party(s); for (const p of folks(s)) xp(s, gx(T) * DO[k][2] * (team.includes(p) ? 1 : 0.4), ev, p);
+    ev && ev({ k: 'did', d: k, t }); onward(s);
+  }
+  function startFight(s, e, ev) {
+    s.fight = makeFight(s, e); s.mode = 'fight'; if (e.boss) s.snap = { f: JSON.parse(JSON.stringify(s.fight)), look: look(s, s) };
+    ev && ev({ k: 'meet', boss: e.boss });
+  }
+  // What next: carry on, or turn back when tired, hurt, needing the toilet or done for the day.
+  function onward(s) { if (s.left > 0 && !(grown(s) && s.loo <= 5) && !unfit(s) && s.hp / stats(s).max > NERVE[s.nerve].flee + 0.15) { s.mode = 'walk'; s.timer = 4; } else goHome(s); }
+  function newcomer(s, any) {
+    const T = Math.max(0, s.zone - 2), lvl = any && !grown(s) ? s.lvl : Math.max(GROWN, s.lvl - Math.floor(rnd() * 4)), g = {}; for (const sl of SLOTS) g[sl] = makeItem(s, T, rnd() < 0.4 ? 1 : 0, sl);
+    const p = person(s, { sex: any ? pick(['m', 'f']) : s.sex === 'm' ? 'f' : 'm', lvl, gear: g, gen: s.gen, form: pick(['brute', 'dasher', 'bulwark']), born: s.t - rnd() * 24 * H * 1000 });
     const c = Math.floor(trainCap(p) / 3 * 0.6); p.str = p.agi = p.vit = c; p.hp = stats(p, null, s).max; return p;
   }
   function goDate(s) { s.mode = 'date'; s.timer = 120; s.dateT = s.t + 75 * 60000; s.fight = null; s.wantBoss = false; s.gift = s.own.flowers > 0; if (s.gift) s.own.flowers--; }
@@ -384,8 +440,8 @@ const Sim = (() => {
       for (const p of team) { const q = p === s ? f.p : (f.al || []).find(a => a.pid === p.pid); if (q && q.feast && p.hp > 0) p.hp = Math.min(q.max, p.hp + q.max * q.feast); }
       s.tot.kills++; s.mood = Math.min(100, s.mood + (e.boss ? 25 : 0.25)); s.kills[e.T] = (s.kills[e.T] || 0) + 1;
       const c = Math.round((1 + rnd() * 2) * (1 + e.T * 0.6) * (e.boss ? 25 : e.elite ? 4 : 1) * (1 + (f.p.greed || 0))); s.coins += c; s.tot.coins += c;
-      const gx = 4 * Math.pow(1.45, e.T) * (e.boss ? 15 : e.elite ? 3 : 1);
-      for (const p of folks(s)) { const with_ = team.includes(p); if (with_) p.kc++; xp(s, with_ ? gx : gx * 0.4, ev, p); }
+      const got = gx(e.T) * (e.boss ? 15 : e.elite ? 3 : 1);
+      for (const p of folks(s)) { const with_ = team.includes(p); if (with_) p.kc++; xp(s, with_ ? got : got * 0.4, ev, p); }
       if (e.boss) {
         s.tot.bosses++; s.trophies.push(e.T); note(s, `Beat ${e.n}!`);
         gain(s, rnd() < 0.5 ? relic(s, e.T) : makeItem(s, e.T, 2 + (rnd() < 0.35)), ev); s.potions++;
@@ -401,6 +457,9 @@ const Sim = (() => {
       goHome(s);
     }
     s.fight = null;
+    if (e.riv) { // a scrap between scraplings bruises pride more than bones
+      for (const p of fell) p.hp = stats(p, null, s).max * 0.15; note(s, `${s.name} ${f.end === 'win' ? 'won a scrap with' : f.end === 'flee' ? 'ran from' : 'lost a scrap with'} ${e.n}`); return;
+    }
     const lost = fell.filter(p => knock(s, p, e)); if (fell.length && s.mode !== 'back') goHome(s);
     for (const p of lost) if (folks(s).length > 1) dieP(s, p, 'battle', ev); else { p.hurt = 1; p.heal = 0; p.crit = CRIT; }
   }
@@ -430,6 +489,8 @@ const Sim = (() => {
       if (s.era < want) { s.era++; note(s, ERA[s.era].log); }
       if (s.mate && s.eggT > 0) { if (s.fed > 20 && s.mood > 30 && canEgg(s)) s.eggT -= dt; if (s.eggT <= 0) { if (room(s) < 1) flyNest(s); if (room(s) > 0) layEgg(s, ev); else s.eggT = 600; } }
     }
+    // Everyone learns a little just by living: about a level a day.
+    s.passT += dt; if (s.passT >= 60 && s.mode !== 'fight') { for (const p of all) if (!p.egg) xp(s, next(p.lvl) * 0.04 * s.passT / H, ev, p); s.passT = 0; }
     s.fed = Math.max(0, s.fed - h * 11 * slow * (away ? 1.15 : 1) * (1 + 0.08 * n) * (1 - cfq(s, 'fed')));
     s.clean = Math.max(0, s.clean - h * (9 * slow + s.poops.length * 1.5) * (s.soiled ? 2.5 : 1) * (s.fresh > s.t ? 0.4 : 1) * (1 - cfq(s, 'clean')));
     s.mood = Math.max(0, s.mood - h * (8 * slow + (s.fed <= 0) * 8 + (s.clean < 20) * 5 + s.sick * 5) * (1 - cfq(s, 'mood')));
@@ -472,17 +533,16 @@ const Sim = (() => {
     if (s.mode === 'fight') { stepFight(s.fight, ev); if (s.fight.end) endFight(s, ev); return; }
     s.timer -= dt; if (s.timer > 0 && !asleep) return;
     if (asleep) { if (s.rest >= 99.5) { s.mode = 'home'; s.timer = 20; s.lights = true; if (s.sweet) s.mood = Math.min(100, s.mood + 10); ev && ev({ k: 'wake', sweet: s.sweet }); } }
-    else if (s.mode === 'meet') { const p = s.meet; s.meet = null; s.crush = { p, love: 10, n: 0 }; s.dateT = s.t + 15 * 60000; note(s, `${s.name} met ${p.name}. Sparks flew!`); ev && ev({ k: 'crush', p }); goHome(s); }
+    else if (s.mode === 'meet') endMeet(s, ev);
+    else if (s.mode === 'do') endDo(s, ev);
     else if (s.mode === 'date') endDate(s, ev);
     else if (s.mode === 'walk') {
-      if (!s.wantBoss && canMeet(s) && rnd() < 0.05) { s.meet = newcomer(s); s.mode = 'meet'; s.timer = 12; ev && ev({ k: 'spark', p: s.meet }); return; }
-      const boss = s.wantBoss, e = enemy(s.cur, boss, !boss && rnd() < 0.08);
-      s.fight = makeFight(s, e); s.mode = 'fight'; s.left--;
-      if (boss) s.snap = { f: JSON.parse(JSON.stringify(s.fight)), look: look(s, s) };
-      ev && ev({ k: 'meet', boss });
-    } else if (s.mode === 'won') {
-      if (s.left > 0 && !(grown(s) && s.loo <= 5) && !unfit(s) && s.hp / max > NERVE[s.nerve].flee + 0.15) { s.mode = 'walk'; s.timer = 4; } else goHome(s);
-    } else if (s.mode === 'back') { s.mode = 'home'; s.timer = s.lvl < 5 ? 25 : 60; }
+      const boss = s.wantBoss;
+      if (!boss && s.lvl >= 5 && s.t >= s.strT) return stranger(s, ev);
+      if (!boss && rnd() < 0.45) return startDo(s, ev);
+      s.left--; startFight(s, enemy(s.cur, boss, !boss && rnd() < 0.08), ev);
+    } else if (s.mode === 'won') onward(s);
+    else if (s.mode === 'back') { s.mode = 'home'; s.timer = s.lvl < 5 ? 25 : 60; }
     else if (s.mode === 'home') {
       if (busy || all.some(p => p.going > 0)) return; // nobody leaves while somebody is on the toilet
       if (s.rest < 14 && !s.sick) { s.mode = 'sleep'; return; }
@@ -495,7 +555,7 @@ const Sim = (() => {
   function promote(s, p) {
     if (s.mate === p) s.mate = null; else s.kids = s.kids.filter(k => k !== p);
     for (const k of P) s[k] = p[k];
-    s.heir = 0; s.crush = null; s.meet = null; s.fight = null; s.snap = null; s.wantBoss = false; s.dateT = s.t + 6 * H * 1000;
+    s.heir = 0; s.crush = null; s.meet = null; s.doing = null; s.flame = null; s.rival = null; s.flirts = 0; s.fight = null; s.snap = null; s.wantBoss = false; s.dateT = s.t + 6 * H * 1000;
     if (s.egg) { s.mode = 'egg'; s.timer = 60; s.egg = 0; } else { s.mode = 'home'; s.timer = 90; }
   }
   // Somebody dies. If it was the head of the house, the next in line takes over and keeps everything.
@@ -579,6 +639,6 @@ const Sim = (() => {
     for (const p of folks(s)) { const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(p) - (p.str + p.agi + p.vit))); p[stat] += g; best = Math.max(best, g); }
     return best;
   }
-  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
+  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, DO, startDo, stranger, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
