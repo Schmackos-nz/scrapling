@@ -135,7 +135,7 @@
     // ears, tails and crests: + in their art is the second colour
     const part = (q, px0, py0, flip, main) => { for (let j = 0; j < q.h; j++) for (let i = 0; i < q.w; i++) { const v = q.d[j * q.w + (flip ? q.w - 1 - i : i)]; if (!v) continue; ci = main != null ? main : v === 2 ? trim : fur; ps = lit(i, j, q.w, q.h) * .6; S(px0 + i, py0 + j, o.white ? (v === 1 ? 3 : 1) : v === 2 && two ? 1 : v); } };
     const setEars = () => { const q = ear[small ? 1 : 0], ink1 = ear[3] ? INK[ear[3]] : null, dw = P.dw || 0; for (const d of [0, 1]) { const w = q.w, c = ear[2] ? at[2] + dw + (small ? 0 : 1) : at[0] + (dw > 0 ? 1 : 0), y0 = ear[2] ? top + at[3] + sq - 1 - (look.ears === 7 ? 1 : 0) : top + at[1] + sq - q.h + 1; part(q, d ? x + c - (w >> 1) : x - c - w + (w >> 1), y0, d, ink1); } };
-    if (!egg && look.tail) { const q = Art.tail[look.tail], wag = Math.floor(T * 3 + (look.fur || 0)) % 4 === 0 ? 1 : 0; part(q, Math.round(left) + (small ? 3 : 4) - q.w + (look.stage === 'dasher' ? 4 : 0), top + sp.h - q.h - (small ? 1 : 2) - wag, 0); }
+    if (!egg && look.tail) { const q = Art.tail[look.tail], wag = Math.floor(T * 3 + (look.fur || 0)) % 4 === 0 ? 1 : 0; part(q, Math.round(left) + (small ? 3 : 4) - q.w + (P.pad || 0), top + sp.h - q.h - (small ? 1 : 2) - wag, 0); }
     if (ear && !ear[2]) setEars();
     for (let j = 0; j < sp.h; j++) for (let i = 0; i < sp.w; i++) {
       let v = sp.d[j * sp.w + i]; if (!v) continue; ci = fur; ps = lit(i, j, sp.w, sp.h);

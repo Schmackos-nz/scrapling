@@ -11,20 +11,31 @@ const Art = (() => {
     egg: { s: half(`....### ..##ooo .#ooooo .#oo+oo #oo+++o #ooo+oo #oooooo #+ooooo #++oooo #+ooo++ .#ooo++ .#ooooo ..##ooo ....###`) },
     baby: { s: half(`.....#. ....### ..##ooo .#ooooo .#ooooo #oooooo #oooooo #oooooo #oooooo .#oooo+ .#ooo++ ..#####`), ex: 3, ey: 6, es: 1, my: 8, head: 3, hand: [6, 9], arm: [9, 10] },
     child: { s: half(`..##.... .#oo#... .#ooo### ..#ooooo .#oooooo .#oooooo .#oooooo .#oooooo #ooooooo #ooooooo .#oooooo .#ooooo+ .#oooo++ ..#oo+++ ..#oo### ...##...`), ex: 3, ey: 6, es: 2, my: 9, head: 4, hand: [7, 11], arm: [11, 13] },
-    teen: { s: half(`..#....... .#o#...... .#oo#.#### ..#oo#oooo ...#oooooo ..#ooooooo ..#ooooooo ..#ooooooo ..#ooooooo ...#oooooo ...##ooooo ..#oo##### .#ooo#oooo #ooo#ooooo #oo##ooooo .##.#oooo+ ....#ooo++ ....#oo+++ ...#ooo### ...#####..`), ex: 3, ey: 6, es: 2, my: 9, head: 4, hand: [8, 14], arm: [12, 16] },
-    brute: { s: half(`.##......... #oo#........ #ooo#..##### .#ooo##ooooo ..##oooooooo ...#oooooooo ...#ooo##### ...#oooooooo ...#oooooooo ...#oooooooo ...#o#oooooo ...##o#ooooo ..#o#o###### .#ooo##ooooo #oooo#oooooo #ooooo#ooooo #oooo##oooo+ #ooo#.#ooo++ .#oo#.#oo+++ ..##..#ooooo .....#oooo## .....#ooo#.. .....#####..`), ex: 3, ey: 7, es: 2, my: 10, head: 4, hand: [10, 17], arm: [13, 18] },
-    dasher: { s: half(`...##....... ..#oo#...... ..#oo#...... ..#o+o#..... ..#o++#..... ...#o+#..... ...#oo###### ....#ooooooo ...#oooooooo ...#oooooooo ...#oooooooo ...#oooooooo ....#ooooooo .....##ooooo ......###### ...##.#ooooo ..#oo##ooooo ..#ooo#oooo+ ...##.#ooo++ ......#oo+++ .....#ooo### .....#oo#... ....#oo#.... ....####....`), ex: 4, ey: 9, es: 2, my: 12, head: 8, hand: [9, 17], arm: [15, 18] },
-    bulwark: { s: half(`........#### .....###oooo ....#ooooooo ...#oooooooo ...#oooooooo ...#oooooooo ...#oooooooo ....#ooooooo ..###o###### .#+++#oooooo #++++#oooooo #+++#ooooooo #++++#oooooo #oo++#oooooo #ooo+#oooooo #ooo#ooooooo .##+#oooooo+ .#++#ooooo++ .#+++#ooo+++ ..#++######+ ...#ooo#..## ...#ooo#.... ...#####....`), ex: 4, ey: 4, es: 2, my: 7, head: 2, hand: [10, 15], arm: [9, 17] },
-    grub: { s: half(`.........#.. ........#### ......##oooo ....##oooooo ...#oooooooo ..#ooooooooo ..#ooooooooo ..#ooooooooo .#oooooooooo .#oooooooooo .#ooooo##### #ooooooooooo #oo+oooooooo #o+++ooooooo #oo+oooooooo #oooooooooo+ #oooooooo+++ .#ooooo+++++ ..##########`), ex: 4, ey: 6, es: 2, my: 9, head: 4, hand: [11, 14], arm: [12, 16] }
+    teen: { s: half(`..#....... .#o#...... .#oo#.#### ..#oo#oooo ...#oooooo ..#ooooooo ..#ooooooo ..#ooooooo ..#ooooooo ...#oooooo ...##ooooo ..#oo##### .#ooo#oooo #ooo#ooooo #oo##ooooo .##.#oooo+ ....#ooo++ ....#oo+++ ...#ooo### ...#####..`), ex: 3, ey: 6, es: 2, my: 9, head: 4, hand: [8, 14], arm: [12, 16] }
   };
   // The same heads without the original ears, as [row, left half], for creatures with other ears.
   const bald = {
-    baby: [[0, '.......']], child: [[0, '........'], [1, '........'], [2, '....####'], [3, '..##oooo']], teen: [[0, '..........'], [1, '..........'], [2, '......####'], [3, '....##oooo'], [4, '...#oooooo']],
-    brute: [[0, '............'], [1, '............'], [2, '.......#####'], [3, '.....##ooooo'], [4, '....#ooooooo']], dasher: [...[0, 1, 2, 3, 4, 5].map(i => [i, '............']), [6, '......######'], [7, '....##oooooo']], bulwark: [], grub: [[0, '............']]
+    baby: [[0, '.......']], child: [[0, '........'], [1, '........'], [2, '....####'], [3, '..##oooo']], teen: [[0, '..........'], [1, '..........'], [2, '......####'], [3, '....##oooo'], [4, '...#oooooo']]
   };
   for (const k in bald) bald[k] = bald[k].map(([i, t]) => [i, [...t].map(q => val[q])]);
   // Where things attach: up = ears on top (distance from centre, row), side = ears at the sides, both from the sprite's top.
-  const at = { baby: [4, 3, 6, 5], child: [4, 4, 7, 5], teen: [5, 5, 8, 6], brute: [6, 5, 9, 6], dasher: [5, 9, 9, 10], bulwark: [5, 3, 9, 4], grub: [6, 4, 10, 6] };
+  const at = { baby: [4, 3, 6, 5], child: [4, 4, 7, 5], teen: [5, 5, 8, 6] };
+  // Grown-ups keep their teenage shape, only taller and a little fuller. How they were raised adds a small touch:
+  // strength thickens the arms, agility keeps them slim, vitality broadens them, neglect gives a bit of a tummy.
+  // [wider by, extra rows of body, thick arms, tummy]
+  const GROW = { brute: [1, 2, 1, 0], dasher: [0, 3, 0, 0], bulwark: [2, 2, 0, 0], grub: [1, 1, 0, 1] };
+  for (const k in GROW) {
+    const [wide, tall, arms, tum] = GROW[k], P = pets.teen, hw = P.s.w / 2, src = [], widen = q => [...Array(arms).fill(0), ...q, ...Array(wide).fill(q[hw - 1])];
+    for (let j = 0; j < P.s.h; j++) {
+      let q = [...P.s.d.slice(j * P.s.w, j * P.s.w + hw)]; const a = q.findIndex(v => v);
+      if (tum && j > 14 && j < 18) { const b = q.lastIndexOf(3, 5); if (b > 0) { q[b - 1] = 3; q[b] = 1; } }
+      q = arms && j > 10 && j < 16 ? [...q.slice(0, a + 1), q[a + 1], ...q.slice(a + 1), ...Array(wide).fill(q[hw - 1])] : widen(q);
+      src.push(q); if (j === 8) src.push(q.slice()); if (j === 16) for (let i = 0; i < tall; i++) src.push(q.slice());
+    }
+    const w = src[0].length * 2, d = new Uint8Array(w * src.length); src.forEach((q, j) => { d.set(q, j * w); d.set(q.slice().reverse(), j * w + w / 2); });
+    pets[k] = { ...P, s: { w, h: src.length, d }, my: P.my + 1, hand: [P.hand[0] + wide + arms, P.hand[1] + 1], arm: [P.arm[0] + 1, P.arm[1] + 1 + tall], pad: arms };
+    bald[k] = bald.teen.map(([j, q]) => [j, widen(q)]); at[k] = [at.teen[0] + (wide > 1 ? 1 : 0), at.teen[1], at.teen[2] + wide, at.teen[3]];
+  }
   // Left ears; the right one is mirrored. [grown, small, at the side?, ink]. + is the second colour.
   const ears = [null,
     [full(`.###. #ooo# #o+o# #o+o# #ooo# .###.`), full(`.##. #oo# #o+# #oo#`)],
