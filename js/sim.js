@@ -19,7 +19,7 @@ const Sim = (() => {
     { n: 'Ember Cellar', e: ['Imp', 'Candle'], b: 'Cellar Dragon' },
     { n: 'The Static', e: ['Glitch', 'Watcher'], b: 'Dead Pixel' }];
   const BASES = {
-    weapon: ['Stick', 'Fork', 'Sword', 'Axe', 'Mallet', 'Spear', 'Wand'],
+    weapon: ['Stick', 'Fork', 'Sword', 'Axe', 'Mallet', 'Spear', 'Wand', 'Pistol', 'Shotgun', 'Machine Gun'],
     hat: ['Saucepan', 'Cap', 'Horns', 'Wizard Hat', 'Flower', 'Crown'],
     armour: ['Bib', 'Vest', 'Mail', 'Plate', 'Cloak'],
     charm: ['Bell', 'Toadstool', 'Teddy', 'Soap', 'Lunchbox', 'Lantern']
@@ -48,7 +48,7 @@ const Sim = (() => {
   };
   // What every item of a kind has, whatever its rarity: [multiplier on its main stat, basics, unique power, its size].
   const KIND = {
-    weapon: [[0.9, { speed: 0.2, leech: 0.01 }, 'luck', 0.15], [0.95, { speed: 0.1, leech: 0.03 }, 'feast', 0.08], [1.08, { speed: -0.05, leech: 0.02, crit: 0.08 }, 'edge', 0.3], [1.12, { speed: -0.1, leech: 0.03 }, 'exec', 0.35], [1.3, { speed: -0.22, leech: 0.01 }, 'stun', 0.15], [1, { speed: 0.05, leech: 0.02 }, 'opener', 1.5], [0.85, { speed: 0.08, leech: 0.04 }, 'zap', 0.2]],
+    weapon: [[0.9, { speed: 0.2, leech: 0.01 }, 'luck', 0.15], [0.95, { speed: 0.1, leech: 0.03 }, 'feast', 0.08], [1.08, { speed: -0.05, leech: 0.02, crit: 0.08 }, 'edge', 0.3], [1.12, { speed: -0.1, leech: 0.03 }, 'exec', 0.35], [1.3, { speed: -0.22, leech: 0.01 }, 'stun', 0.15], [1, { speed: 0.05, leech: 0.02 }, 'opener', 1.5], [0.85, { speed: 0.08, leech: 0.04 }, 'zap', 0.2], [0.95, { speed: 0.1, leech: 0.015, crit: 0.05 }, 'opener', 1], [1.26, { speed: -0.2, leech: 0.025 }, 'stun', 0.14], [0.8, { speed: 0.3, leech: 0.015 }, 'rage', 0.3]],
     armour: [[0.9, { dodge: 0.04 }, 'regen', 0.004], [1, { dodge: 0.05 }, 'rage', 0.25], [1.15, { dodge: 0.02 }, 'block', 0.12], [1.35, { dodge: 0.01 }, 'guard', 0.3], [0.85, { dodge: 0.08 }, 'counter', 0.8]],
     hat: [[1.1, { crit: 0.01 }, 'guard', 0.15], [1, { crit: 0.03 }, 'luck', 0.12], [1, { crit: 0.02, thorns: 0.1 }, 'rage', 0.3], [0.9, { crit: 0.03 }, 'zap', 0.1], [1, { crit: 0.02 }, 'regen', 0.003], [1, { crit: 0.04 }, 'greed', 0.25]],
     charm: [[1, { leech: 0.01 }, 'stun', 0.06], [1, { burn: 0.1 }, 'feast', 0.06], [1, {}, 'save', 1], [1, { dodge: 0.03 }, 'counter', 0.4], [1.1, { leech: 0.01 }, 'feast', 0.1], [1, { crit: 0.04 }, 'greed', 0.15]]
@@ -684,7 +684,7 @@ const Sim = (() => {
   }
   // ---- robbers. Very rare: once or twice in a lifetime. They are fought in the living room, and then somebody has to tidy up.
   function rob(s, ev) {
-    const n = 1 + Math.floor(rnd() * 3), T = s.zone + (n > 2 ? 1 : 0), g = Array.from({ length: n }, () => ({ ...caller(s, { mask: 1, cap: 'metal' }).look, weapon: pick([1, 4]), armour: 1, hat: null, sex: 'm' })), e = enemy(T, false, true);
+    const n = 1 + Math.floor(rnd() * 3), T = s.zone + (n > 2 ? 1 : 0), g = Array.from({ length: n }, () => ({ ...caller(s, { mask: 1, cap: 'metal' }).look, weapon: pick([1, 4, 7]), armour: 1, hat: null, sex: 'm' })), e = enemy(T, false, true);
     s.robT = s.t + (5 + rnd() * 6) * 24 * H * 1000; s.lights = true; s.door = null; s.visit = null; s.wantBoss = false; s.left = 0; const w = s.gear.weapon;
     s.law = { t: s.t + (1 + rnd() * 2) * H * 1000, n, w: w ? BASES.weapon[w.k] : 'Bare paws', sus: 0, hid: 'On the floor', tries: 0, lost: 0 };
     ev && ev({ k: 'rob', n }); startFight(s, { ...e, max: e.max * (0.8 + 0.35 * n), n: n > 1 ? `${n} robbers` : 'Robber', riv: g[0], gang: g, rob: n }, ev); s.fight.flee = 0;

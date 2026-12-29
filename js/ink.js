@@ -29,7 +29,7 @@ const Ink = (() => {
   const foe = { Slug: 'green', Beetle: 'purple', Worm: 'pink', Blowfly: 'blue', Bat: 'purple', Ooze: 'green', Skull: 'bone', Wisp: 'ice', Cog: 'metal', 'Tin Man': 'metal', Snowlump: 'white', Icicle: 'ice', Imp: 'red', Candle: 'gold', Glitch: 'pink', Watcher: 'orange' };
   const by = {
     foe, boss: ['green', 'wood', 'blue', 'gold', 'orange', 'white', 'red', 'purple'], prop: ['green', 'wood', 'stone', 'stone', 'metal', 'ice', 'red', 'purple'],
-    weapon: ['wood', 'metal', 'metal', 'metal', 'wood', 'metal', 'gold'], hat: ['metal', 'red', 'bone', 'purple', 'pink', 'gold'], armour: ['white', 'blue', 'metal', 'gold', 'red'], charm: ['gold', 'red', 'wood', 'pink', 'blue', 'gold'],
+    weapon: ['wood', 'metal', 'metal', 'metal', 'wood', 'metal', 'gold', 'metal', 'wood', 'metal'], hat: ['metal', 'red', 'bone', 'purple', 'pink', 'gold'], armour: ['white', 'blue', 'metal', 'gold', 'red'], charm: ['gold', 'red', 'wood', 'pink', 'blue', 'gold'],
     food: { gruel: 'bone', berry: 'red', meat: 'orange', cake: 'pink', stew: 'wood', potion: 'green' },
     icon: { feed: 'red', wash: 'blue', nurse: 'red', play: 'orange', bed: 'purple', shop: 'gold', bag: 'wood', family: 'pink', quest: 'metal', more: 'green' },
     goods: { soap: 'pink', pants: 'blue', robot: 'metal', ball: 'red', music: 'gold', telly: 'purple', bed: 'purple', fridge: 'ice', flowers: 'pink', house: 'orange' }
