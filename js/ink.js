@@ -16,7 +16,7 @@ const Ink = (() => {
   const house = [['#ecd8b0', '#f6e9cc', '#e2c794', '#bb8653'], ['#cfe6c3', '#ecf6e0', '#b5d6a6', '#b57f4d'], ['#bcd8ee', '#e6f2fa', '#a3c6e2', '#a87148'], ['#e6c2dc', '#f9e6f1', '#d6a4c8', '#96603f']];
   house.forEach((z, i) => add('wall' + i, z[2], z[2], z[2]));
   // Walls and floors room by room: living (by house), kitchen, bathroom, bedroom, garden, playroom.
-  [['#fbe8c0', '#efd193', '#c98f58'], ['#d3eef0', '#a5d6dc', '#9dbcc4'], ['#dcd3f3', '#bfb0e6', '#8a6a9c'], ['#aee0f7', '#c9ecfa', '#7fbd5b'], ['#ffd9c2', '#f7b896', '#a8643f']].forEach((c, i) => { add('room' + (i + 1), c[0], c[1], c[1]); add('floor' + (i + 1), c[2], c[2], c[2]); });
+  const room = [['#fbe8c0', '#efd193', '#c98f58'], ['#d3eef0', '#a5d6dc', '#9dbcc4'], ['#dcd3f3', '#bfb0e6', '#8a6a9c'], ['#aee0f7', '#c9ecfa', '#7fbd5b'], ['#ffd9c2', '#f7b896', '#a8643f']]; room.forEach((c, i) => { add('room' + (i + 1), c[0], c[1], c[1]); add('floor' + (i + 1), c[2], c[2], c[2]); });
   // more coats, after the first eight
   [['#cfd3d8', '#99a0ab', '#363b46'], ['#ffffff', '#cfdbe8', '#4b5a72'], ['#7d7a8c', '#565365', '#1d1b28'], ['#ffb3a1', '#ee7b6b', '#6b221f'], ['#8fe0dc', '#3faeb0', '#0f4149'], ['#d6f08a', '#9cc944', '#38500f'], ['#8c9fdc', '#5468b4', '#1a2350'], ['#d9a0c8', '#a85f98', '#43183e'], ['#eed7b4', '#c7a478', '#574126'], ['#f08a8a', '#c94a55', '#4f1020'], ['#fff0a0', '#ffc52e', '#7a4a00'], ['#7f74d8', '#4a3fa8', '#150f45']].forEach((c, i) => add('fur' + (i + 8), ...c));
   add('nightsky', '#34457d', '#4a5c99', '#34457d');
@@ -25,13 +25,13 @@ const Ink = (() => {
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const pal = new Float32Array(list.length * 9); list.forEach((l, i) => l.forEach((h, t) => pal.set(rgb(h), i * 9 + t * 3)));
   const back = a => ({ top: rgb(a[0]), bot: rgb(a[1]), floor: rgb(a[3]) });
-  const bg = { zone: zone.map(back), house: house.map(back), date: date.map(back) };
+  const bg = { zone: zone.map(back), house: house.map(back), date: date.map(back), room: room.map(c => back([c[1], c[0], c[1], c[2]])) };
   const foe = { Slug: 'green', Beetle: 'purple', Worm: 'pink', Blowfly: 'blue', Bat: 'purple', Ooze: 'green', Skull: 'bone', Wisp: 'ice', Cog: 'metal', 'Tin Man': 'metal', Snowlump: 'white', Icicle: 'ice', Imp: 'red', Candle: 'gold', Glitch: 'pink', Watcher: 'orange' };
   const by = {
     foe, boss: ['green', 'wood', 'blue', 'gold', 'orange', 'white', 'red', 'purple'], prop: ['green', 'wood', 'stone', 'stone', 'metal', 'ice', 'red', 'purple'],
     weapon: ['wood', 'metal', 'metal', 'metal', 'wood', 'metal', 'gold', 'metal', 'wood', 'metal'], hat: ['metal', 'red', 'bone', 'purple', 'pink', 'gold'], armour: ['white', 'blue', 'metal', 'gold', 'red'], charm: ['gold', 'red', 'wood', 'pink', 'blue', 'gold'],
     food: { gruel: 'bone', berry: 'red', meat: 'orange', cake: 'pink', stew: 'wood', potion: 'green' },
-    icon: { feed: 'red', wash: 'blue', nurse: 'red', play: 'orange', bed: 'purple', shop: 'gold', bag: 'wood', family: 'pink', quest: 'metal', more: 'green' },
+    icon: { care: 'red', feed: 'red', wash: 'blue', nurse: 'red', play: 'orange', bed: 'purple', shop: 'gold', bag: 'wood', family: 'pink', quest: 'metal', more: 'green' },
     goods: { soap: 'pink', pants: 'blue', robot: 'metal', ball: 'red', music: 'gold', telly: 'purple', bed: 'purple', fridge: 'ice', flowers: 'pink', house: 'orange' }
   };
   for (const k in by) if (Array.isArray(by[k])) by[k] = by[k].map(n => id[n]); else for (const j in by[k]) by[k][j] = id[by[k][j]];

@@ -17,6 +17,23 @@
   let ci = 0, ps = 0, scene = null, night = false, wave = null;
   const era = () => s ? Math.min(s.view == null ? 9 : s.view, s.seen) : 0;
   const inked = (n, fn) => { const o = ci; ci = typeof n === 'string' ? INK[n] : n; const v = fn(); ci = o; return v; };
+  // Menus, bars and text take their colours from the place on screen. Tones: 0 and 1 paper, 2 middle, 3 ink; row 4 dims
+  // coloured fills at night. Tones above 3 are coloured fills: the middle tone of ink (tone - 4).
+  const GREY = [[188, 202, 163], [188, 202, 163], [122, 134, 109], [32, 43, 37], [255, 255, 255]], ui = GREY.map(c => [c[0], c[1], c[2]]);
+  let uiPlace = Ink.bg.house[0], uiRoom = null, uiDark = false, uiTurn = 0;
+  const hue = (n, t) => era() ? 4 + (typeof n === 'string' ? INK[n] : n) : t;
+  function tintUi(dt) {
+    const E = wave && wave.r < 60 ? wave.from : era(); if (scene) { uiPlace = uiRoom || scene; uiDark = night; } // menus keep the colours of the place behind them
+    const { top, bot, floor } = uiPlace, air = [0, 1, 2].map(n => top[n] * .6 + bot[n] * .4), glow = (air[0] + air[1] + air[2]) / 3, lift = glow < 212 ? (212 - glow) / (255 - glow) : 0; let moved = false;
+    for (let n = 0; n < 3; n++) {
+      const dim = uiDark ? [.62, .66, .84][n] : 1, paper = (air[n] + (255 - air[n]) * lift) * dim, dark = floor[n] * (uiDark ? .16 : .24) + 6, want = [paper, paper, dark + (paper - dark) * (uiDark ? .22 : .28), dark, 255 * dim];
+      for (let t = 0; t < 5; t++) {
+        const w = E === 0 ? GREY[t][n] : E === 1 ? (want[t] + GREY[t][n]) / 2 : want[t], gap = w - ui[t][n];
+        if (gap !== 0) { ui[t][n] = Math.abs(gap) < .5 ? w : ui[t][n] + gap * Math.min(1, dt * 7); moved = true; }
+      }
+    }
+    if (moved) uiTurn++;
+  }
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const { fmt, clamp } = Sim;
   let s = null, T = 0, last = 0;
@@ -93,8 +110,8 @@
   function tiny(str, x, y, t = 3) { x = Math.round(x); for (const ch of ('' + str).toUpperCase()) { const g = Art.tiny[ch]; if (g) for (let r = 0; r < 5; r++) for (let b = 0; b < 3; b++) if (g[r] >> (2 - b) & 1) px(x + b, y + r, t); x += ch === ' ' ? 3 : 4; } return x; }
   const tinyw = str => { let w = 0; for (const c of '' + str) w += c === ' ' ? 3 : 4; return w - 1; };
   function wrap(str, w) { const out = []; for (const para of str.split('\n')) { let l = ''; for (const word of para.split(' ')) { if (l && tw(l + ' ' + word) > w) { out.push(l); l = word; } else l = l ? l + ' ' + word : word; } out.push(l); } return out; }
-  const fine = (sp, x, y, inv) => { for (let j = 0; j < sp.h; j++) for (let i = 0; i < sp.w; i++) { const v = sp.d[j * sp.w + i]; if (v) px(x + i, y + j, inv ? 4 - v : v); } };
-  const bar = (x, y, w, h, f) => { rect(x, y, w, h, 3); rect(x + 1, y + 1, w - 2, h - 2, 0); rect(x + 1, y + 1, Math.round((w - 2) * clamp(f, 0, 1)), h - 2, 3); };
+  const fine = (sp, x, y, inv) => { for (let j = 0; j < sp.h; j++) for (let i = 0; i < sp.w; i++) { const v = sp.d[j * sp.w + i]; if (v) px(x + i, y + j, v === 1 && ci ? hue(ci, inv ? 3 : 1) : inv ? 4 - v : v); } };
+  const bar = (x, y, w, h, f, ink) => { rect(x, y, w, h, 3); rect(x + 1, y + 1, w - 2, h - 2, 0); rect(x + 1, y + 1, Math.round((w - 2) * clamp(f, 0, 1)), h - 2, hue(ink || 'sGreen', 3)); };
   // scene layer: chunky pixels, 64x48
   let shx = 0;
   let ox = 0; // camera shift while drawing the house
@@ -579,7 +596,7 @@
   const HINT = { dream: 'Tap the bad energy!', bath: 'Rub or tap to scrub!', patch: 'Tap each wound', smash: 'Stop it in the middle!', dodge: 'Tap left or right!', echo: 'Watch, then repeat' };
 
   // ---------- scenes
-  const setScene = (kind, i) => { scene = Ink.bg[kind][i]; };
+  const setScene = (kind, i) => { scene = Ink.bg[kind][i]; uiRoom = null; };
   function hills(ink, off, h, amp) { if (era() < 2) return; inked(ink, () => { for (let x = 0; x < SW; x++) { const u = x + off, y = Math.round(HZ - 1 - h - Math.sin(u * .09) * amp - Math.sin(u * .21 + 2) * amp * .45); for (let j = y; j < HZ; j++) { ps = .16 - (j - y) * .012; S(x, j, 1); } } ps = 0; }); }
   const line = () => srect(0, HZ, 64, 1, 3);
   // Things that drift past once the screen can show them: petals, snow, embers, sparks.
@@ -624,7 +641,7 @@
   }
   // Draws whatever part of the house the camera can see, then leaves the shift set for things living in it.
   function house() {
-    setScene('house', s.house); const a = Math.floor(cam / 64); for (const n of [a, a + 1]) if (n >= 0 && n < Sim.rooms(s) && n * 64 - cam < 64) { ox = Math.round(n * 64 - cam); drawRoom(n); }
+    setScene('house', s.house); const near = viewRoom(); if (near > 0) uiRoom = Ink.bg.room[near - 1]; const a = Math.floor(cam / 64); for (const n of [a, a + 1]) if (n >= 0 && n < Sim.rooms(s) && n * 64 - cam < 64) { ox = Math.round(n * 64 - cam); drawRoom(n); }
     ox = -Math.round(cam);
     if (s.own.robot) { const x = s.poops.length ? s.poops[0] + 8 + Math.sin(T) * 6 : 42; spr(Art.goods.robot, x, FLOOR - 9, { c: BY.goods.robot }); }
   }
@@ -925,13 +942,13 @@
 
   function hud() {
     const al = need3(), bl = Math.floor(T * 3) % 2;
-    ALL.slice(0, 4).forEach((k, i) => { const x = i * BW, y = 162 + D, inv = sel === i || (k === 'care' && al.length && bl); if (inv) rect(x + 1, y, BW - 2, 20, 3); fine(Art.icon[k], x + 11, y + 1, inv); tiny(k, x + 16 - tinyw(k) / 2, y + 14, inv ? 0 : 3); });
+    ALL.slice(0, 4).forEach((k, i) => { const x = i * BW, y = 162 + D, inv = sel === i || (k === 'care' && al.length && bl); if (inv) rect(x + 1, y, BW - 2, 20, 3); inked(BY.icon[k], () => fine(Art.icon[k], x + 11, y + 1, inv)); tiny(k, x + 16 - tinyw(k) / 2, y + 14, inv ? 0 : 3); });
     { const on = sel === 4; if (on) rect(W - 15, 0, 15, 14, 3); for (let i = 0; i < 3; i++) rect(W - 12, 3 + i * 3, 9, 2, on ? 0 : 3); rect(W - 16, 0, 1, 14, 3); }
     rect(0, 14, W, 1, 3); rect(0, 160 + D, W, 1, 3);
     const z = s.mode === 'date' ? 'On a date' : s.mode === 'meet' ? (s.meetK === 'hate' ? 'Trouble' : 'Hello there') : s.fight && s.fight.e.rob ? 'Break-in!' : Sim.out(s) ? Sim.zoneName(s.cur) : s.mode === 'sleep' ? 'Asleep' : s.mode === 'egg' ? 'Egg' : s.hurt ? 'In bed' : ROOMS[viewRoom()]; tiny(replay && reelN ? `REPLAY ${reelN - reelQ.length} OF ${reelN}` : 'LV' + s.lvl + ' ' + z, 2, 5); const c = '$' + fmt(s.coins); tiny(c, W - 19 - tinyw(c), 5);
     const mx = Sim.stats(s).max, hp = s.fight ? s.fight.p.hp : s.hp; tiny('HP', 1, 127 + D); bar(11, 126 + D, 34, 7, hp / mx, hp / mx < .3 ? 'sRed' : 'sGreen'); const h = fmt(Math.min(hp, mx)); tiny(h, 63 - tinyw(h), 127 + D);
     { const j = Sim.joyAll(s), t = Math.round(j) + '%', x = 68, y = 125 + D; for (const [a, b] of [[2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [1, 1], [7, 1], [0, 2], [8, 2], [0, 3], [8, 3], [0, 4], [8, 4], [0, 5], [8, 5], [0, 6], [8, 6], [1, 7], [7, 7], [2, 8], [3, 8], [4, 8], [5, 8], [6, 8], [2, 3], [6, 3], ...(j >= 60 ? [[2, 5], [3, 6], [4, 6], [5, 6], [6, 5]] : j >= 35 ? [[3, 6], [4, 6], [5, 6]] : [[2, 6], [3, 5], [4, 5], [5, 5], [6, 6]])]) px(x + a, y + b, 3); bar(80, 126 + D, 29, 7, j / 100, 'sPink'); tiny(t, W - 1 - tinyw(t), 127 + D); }
-    [['FED', s.fed], ['CLEAN', s.clean], ['FUN', s.mood], ['REST', s.rest], ['LOO', s.loo]].forEach(([n, v], i) => { const x = colX(i) + 1, low = v < 25 && bl; tiny(n, x, 136 + D); if (!low) bar(x, 142 + D, 23, 5, v / 100); });
+    [['FED', s.fed, 'sOrange'], ['CLEAN', s.clean, 'sBlue'], ['FUN', s.mood, 'sPink'], ['REST', s.rest, 'sPurple'], ['LOO', s.loo, 'sGold']].forEach(([n, v, c], i) => { const x = colX(i) + 1, low = v < 25 && bl; tiny(n, x, 136 + D); if (!low) bar(x, 142 + D, 23, 5, v / 100, c); });
     const m = replay && replay.r ? replay.r.m : msgT > 0 ? msg : idle(), over = tw(m) - 124; if (over > 0) text(m, 2 - over * clamp(Math.abs((T * .4) % 2 - 1) * 1.6 - .3, 0, 1), 150 + D); else ctext(m, 150 + D);
   }
   function idle() {
@@ -942,7 +959,7 @@
   // Tap the level: everyone's experience for a few seconds.
   function xpDraw() {
     const F = Sim.folks(s).slice(0, 8), h = F.length * 13 + 5; rect(0, SY, W, h, 3); rect(1, SY, W - 2, h - 1, 0);
-    F.forEach((p, i) => { const y = SY + 3 + i * 13, n = Sim.next(p.lvl), full = p.lvl >= Sim.capOf(s, p) && p.xp >= n - 1, t = full ? 'Max until older' : `${fmt(p.xp)}/${fmt(n)} XP`; tiny(`LV${p.lvl} ${p.name}`, 4, y); tiny(t, 124 - tinyw(t), y); bar(4, y + 6, 120, 5, full ? 1 : p.xp / n); });
+    F.forEach((p, i) => { const y = SY + 3 + i * 13, n = Sim.next(p.lvl), full = p.lvl >= Sim.capOf(s, p) && p.xp >= n - 1, t = full ? 'Max until older' : `${fmt(p.xp)}/${fmt(n)} XP`; tiny(`LV${p.lvl} ${p.name}`, 4, y); tiny(t, 124 - tinyw(t), y); bar(4, y + 6, 120, 5, full ? 1 : p.xp / n, 'sBlue'); });
   }
   function menuDraw() {
     const m = menu; let y = 16 - m.off; const inner = H - 16;
@@ -1070,24 +1087,26 @@
     grid = null; if (k > 2) { const c = document.createElement('canvas'); c.width = c.height = k; const g = c.getContext('2d'); g.fillStyle = 'rgba(190,204,166,.32)'; g.fillRect(k - 1, 0, 1, k); g.fillRect(0, k - 1, k, 1); grid = cx.createPattern(c, 'repeat'); }
   }
   addEventListener('resize', size);
-  const LV = [0, 0, .42, 1];
-  const lcd = [[188, 202, 163], [188, 202, 163], [122, 134, 109], [32, 43, 37]], rgb = [0, 0, 0];
+  const LV = [0, 0, .42, 1]; let dressed = -1;
+  // the page around the game wears the same colours
+  function dress() { if (dressed === uiTurn) return; dressed = uiTurn; const css = c => `rgb(${c.map(Math.round)})`, d = document.documentElement.style; d.setProperty('--lcd', css(ui[0])); d.setProperty('--ink', css(ui[3])); document.querySelector('meta[name=theme-color]').content = css(ui[0]); }
+  const lcd = GREY, rgb = [0, 0, 0];
   const code = (x, y) => { x = x < 0 ? 0 : x > 63 ? 63 : x; y = y < 0 ? 0 : y >= SH ? SH - 1 : y; const i = y * SW + x, t = sc[i]; return t ? t | scC[i] << 2 : 0; };
   // Scale2x: rounds off the corners of chunky pixels, so the same sprites gain finer edges.
   function finer(cx0, cy0, rx, by) { const P = code(cx0, cy0), h = code(cx0 + (rx ? 1 : -1), cy0), H2 = code(cx0 + (rx ? -1 : 1), cy0), v = code(cx0, cy0 + (by ? 1 : -1)), V2 = code(cx0, cy0 + (by ? -1 : 1)); return h === v && h !== V2 && v !== H2 && h !== P ? clamp(cy0 + (by ? 1 : -1), 0, SH - 1) * SW + cx0 : cy0 * SW + cx0; }
   const inScene = y => scene && y >= SY && y < SY + SH * 2;
   function colour(E, x, y) {
-    // Only the scene ever gains colour. Menus, bars, icons and text stay grey LCD.
     const i = y * W + x, on = inScene(y) && !mask[i]; let t = 0, k = 0, sh = 0;
     if (on) { let q = ((y - SY) >> 1) * SW + (x >> 1); if (E >= 3) q = finer(x >> 1, (y - SY) >> 1, x & 1, (y - SY) & 1); t = sc[q]; k = scC[q]; sh = scS[q]; } else t = buf[i];
-    if (E === 0 || !on) { const c = lcd[night && on ? 3 - t : t]; rgb[0] = c[0]; rgb[1] = c[1]; rgb[2] = c[2]; return; }
+    if (!on) { const c = ui[t > 3 ? 4 : t], q = (t - 4) * 9 + 3; for (let n = 0; n < 3; n++) { rgb[n] = t > 3 ? Ink.pal[q + n] * c[n] / 255 : c[n]; if (t > 3 && E < 2) rgb[n] = (rgb[n] + ui[2][n]) / 2; } return; }
+    if (E === 0) { const c = lcd[night && on ? 3 - t : t]; rgb[0] = c[0]; rgb[1] = c[1]; rgb[2] = c[2]; return; }
     if (t === 0) { const v = (y - SY) / ((HZ + OY) * 2), a = scene.top, b = scene.bot, m = E >= 3 ? v : .6; if (v >= 1) { const g = E >= 3 ? 1.08 - (y - SY - (HZ + OY) * 2) * .008 : 1; for (let n = 0; n < 3; n++) rgb[n] = scene.floor[n] * g; } else for (let n = 0; n < 3; n++) rgb[n] = a[n] + (b[n] - a[n]) * m; }
     else { const p = k * 9 + (t - 1) * 3, g = E >= 3 && t < 3 ? 1 + sh : 1; for (let n = 0; n < 3; n++) rgb[n] = Math.min(255, Ink.pal[p + n] * g); }
     if (night && on) { rgb[0] *= .36; rgb[1] *= .4; rgb[2] *= .62; }
     if (E === 1) { const c = lcd[night && on ? 3 - t : t]; for (let n = 0; n < 3; n++) rgb[n] = rgb[n] * .5 + c[n] * .5; }
   }
   function flush(dt) {
-    const E = era(); if (E || wave) return flushColour(dt, E);
+    dress(); const E = era(); if (E || wave) return flushColour(dt, E);
     if (scene) for (let y = 0; y < SH * 2; y++) for (let x = 0; x < W; x++) { const i = (y + SY) * W + x; if (!mask[i]) { const t = sc[(y >> 1) * SW + (x >> 1)]; buf[i] = night ? 3 - t : t; } }
     const e = Math.min(1, dt * 26); for (let i = 0; i < cur.length; i++) { const c = cur[i] += (LV[buf[i]] - cur[i]) * e, j = i * 4; img.data[j] = 24; img.data[j + 1] = 34; img.data[j + 2] = 30; img.data[j + 3] = 10 + c * 240; }
     sx.putImageData(img, 0, 0); cx.imageSmoothingEnabled = false; cx.globalAlpha = 1; cx.fillStyle = '#bccaa3'; cx.fillRect(0, 0, cv.width, cv.height);
@@ -1100,11 +1119,11 @@
       const a = i * 3, j = i * 4; for (let n = 0; n < 3; n++) { cur3[a + n] += (rgb[n] - cur3[a + n]) * e; img.data[j + n] = edge ? 255 : cur3[a + n]; } img.data[j + 3] = 255;
     }
     sx.putImageData(img, 0, 0); cx.imageSmoothingEnabled = false; cx.globalAlpha = 1; cx.drawImage(small, 0, 0, cv.width, cv.height);
-    if (grid) { cx.fillStyle = grid; const a = scene ? SY * k : cv.height, b = scene ? (SY + SH * 2) * k : cv.height; cx.fillRect(0, 0, cv.width, a); cx.fillRect(0, b, cv.width, cv.height - b); if (E < 3 && b > a) { cx.globalAlpha = E < 2 ? .7 : .3; cx.fillRect(0, a, cv.width, b - a); cx.globalAlpha = 1; } }
+    if (grid && E < 3) { cx.fillStyle = grid; cx.globalAlpha = E < 2 ? .7 : .3; cx.fillRect(0, 0, cv.width, cv.height); cx.globalAlpha = 1; }
   }
   function frame(ms) {
     requestAnimationFrame(frame); const dt = last ? Math.min(.1, (ms - last) / 1000) : .016; last = ms; T += dt; buf.fill(0); mask.fill(0); sc.fill(0); scene = null; night = false; ci = 0; ps = 0; ox = 0; tf = null;
-    if (!s) { ctext('Scrapling', 60); const i = Math.floor(T * 4) % 2; setScene('house', 0); shx = i; spr(Art.pets.egg.s, 26, 26); shx = 0; return flush(dt); }
+    if (!s) { ctext('Scrapling', 60); const i = Math.floor(T * 4) % 2; setScene('house', 0); shx = i; spr(Art.pets.egg.s, 26, 26); shx = 0; tintUi(dt); return flush(dt); }
     if (Date.now() - s.t > 5 * 60000 && s.mode !== 'dead') catchUp(); else Sim.advance(s, Date.now(), busy(), onEv);
     msgT -= dt; shake -= dt; for (let i = 0; i < 4; i++) { flashP[i] -= dt; lungeP[i] -= dt; } flashE -= dt; lungeE -= dt; hop -= dt; superT -= dt; zapT -= dt; stunT -= dt; sweetT -= dt; winding -= dt;
     if (tune && !(act && act.k === 'dance')) { stopTune(); talk.clear(); } if (!s.t || s.mode === 'dead') chat = null; else talkFamily(dt); ambience(dt);
@@ -1135,12 +1154,12 @@
       shx = 0; fx = fx.filter(f => (f.a += dt) < .8); for (const f of fx) { const y = Math.round(f.y - f.a * 26); if (f.big) { const w = tw(f.t); rect(Math.round(f.x) - 2, y - 2, w + 4, 11, 1); text(f.t, f.x, y); } else { rect(Math.round(f.x) - 1, y - 1, tinyw(f.t) + 2, 7, 1); f.t === '*' ? text('*', f.x, y) : tiny(f.t, f.x, y); } }
       hud(); if (xpT > 0 && !game && s.mode !== 'egg') { xpT -= dt; xpDraw(); }
     }
-    flush(dt);
+    tintUi(dt); flush(dt);
   }
   // ---------- go
   size(); s = load(KEY, null); if (s && s.v !== 1) s = null; if (s) { askSex = !s.sex && s.mode !== 'dead'; if (!s.sex) s.sex = 'f'; Sim.migrate(s); }
   if (s) { if (s.mode === 'dead') scr = 'dead'; else catchUp(); } else naming();
-  window.Scrapling = { get cam() { return cam; }, talk, snd, speak, get chat() { return chat; }, playReel, get replay() { return replay; }, get calling2() { return s.door; }, set chatIn(v) { chatIn = v; }, get calling() { return calling; }, set touched(v) { touched = v; }, set callT(v) { callT = v; }, get ac() { return ac; }, get bus() { return bus; }, get xpT() { return xpT; }, wander, showRoom, show, get menu() { return menu; }, get tune() { return tune; }, get act() { return act; }, get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
+  window.Scrapling = { ui, get cam() { return cam; }, talk, snd, speak, get chat() { return chat; }, playReel, get replay() { return replay; }, get calling2() { return s.door; }, set chatIn(v) { chatIn = v; }, get calling() { return calling; }, set touched(v) { touched = v; }, set callT(v) { callT = v; }, get ac() { return ac; }, get bus() { return bus; }, get xpT() { return xpT; }, wander, showRoom, show, get menu() { return menu; }, get tune() { return tune; }, get act() { return act; }, get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();

@@ -1,4 +1,4 @@
-:root{--lcd:#bccaa3;--ink:#1f2a25}
+:root{--lcd:#bccaa3;--ink:#1f2a25;--soft:color-mix(in srgb,var(--lcd),#fff 35%)}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 body{background:var(--lcd);font-family:ui-monospace,Consolas,Menlo,monospace;color:var(--ink);user-select:none;-webkit-user-select:none;
@@ -14,10 +14,10 @@ dialog label{display:block;font-weight:800;font-size:19px;margin-bottom:12px}
 #nmSex{border:0;padding:0;display:flex;gap:10px;margin-top:12px}
 #nmSex[hidden]{display:none}
 #nmSex legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-dialog #nmSex label{flex:1;margin:0;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;background:#d3deba;border-radius:4px;font-size:16px;cursor:pointer}
+dialog #nmSex label{flex:1;margin:0;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--soft);border-radius:4px;font-size:16px;cursor:pointer}
 dialog #nmSex label:has(:checked){box-shadow:inset 0 0 0 3px var(--ink)}
 dialog #nmSex input{width:18px;height:18px;accent-color:var(--ink)}
-dialog #nm{width:100%;font-family:inherit;font-weight:700;font-size:20px;user-select:text;-webkit-user-select:text;padding:12px;border:3px solid var(--ink);border-radius:4px;background:#d3deba;color:var(--ink)}
+dialog #nm{width:100%;font-family:inherit;font-weight:700;font-size:20px;user-select:text;-webkit-user-select:text;padding:12px;border:3px solid var(--ink);border-radius:4px;background:var(--soft);color:var(--ink)}
 dialog div{display:flex;gap:10px;margin-top:14px}
-dialog button{flex:1;min-height:48px;border:0;border-radius:4px;font-family:inherit;font-weight:800;font-size:16px;background:#d3deba;color:var(--ink);cursor:pointer}
+dialog button{flex:1;min-height:48px;border:0;border-radius:4px;font-family:inherit;font-weight:800;font-size:16px;background:var(--soft);color:var(--ink);cursor:pointer}
 dialog #nmOk{background:var(--ink);color:var(--lcd)}

@@ -4,7 +4,7 @@ A pocket pet that fights its own battles and raises a family. Play: https://schm
 
 It adventures in real time, even while the page is closed. You feed it, wash it, change it, put it to bed, play with it and nurse it. Grown pets find love, move in together, fight side by side and have children, who inherit everything when their parents die. If nobody is left, you start again.
 
-The screen starts as a grey LCD and the scene (never the menus and bars) learns colour and detail as the family reaches milestones.
+The screen starts as a grey LCD and learns colour and detail as the family reaches milestones. The menus, bars and page take their colours from the place on screen.
 
 No build step: open `index.html`.
 
