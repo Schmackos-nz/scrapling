@@ -77,18 +77,54 @@ const Sim = (() => {
   };
   const HOUSES = [{ n: 'Cosy nook', room: 3, cost: 0 }, { n: 'Cottage', room: 4, cost: 800 }, { n: 'Townhouse', room: 6, cost: 5000 }, { n: 'Manor', room: 8, cost: 20000 }];
   const NAMES = { m: ['Biff', 'Gristle', 'Rascal', 'Turnip', 'Clonk', 'Bruno', 'Scuff', 'Tater', 'Mungo', 'Otis', 'Boris', 'Chip', 'Digby', 'Rufus', 'Wallop', 'Barnaby'], f: ['Mochi', 'Pudge', 'Nubbin', 'Dumpling', 'Pickle', 'Dot', 'Maple', 'Olive', 'Poppy', 'Tilly', 'Bramble', 'Fern', 'Hazel', 'Juno', 'Peaches', 'Mabel'] };
-  const FURS = 8, MARKS = 5, GROWN = 20;
+  const GROWN = 20;
+  // Every look a creature can have. The first of each is the original plain one. Order matters: saves store the index.
+  const LOOKS = {
+    fur: ['Cream', 'Orange', 'Pink', 'Mint', 'Sky', 'Lilac', 'Lemon', 'Cocoa', 'Ash', 'Snow', 'Coal', 'Coral', 'Teal', 'Lime', 'Navy', 'Plum', 'Sand', 'Cherry', 'Golden', 'Starry'],
+    trim: null, // second colour, named like fur
+    mark: ['Plain', 'Speckles', 'Side stripes', 'Mask', 'Socks', 'Belly', 'Two-tone', 'Blaze', 'Patches', 'Bands', 'Eye patch', 'Dipped'],
+    ears: ['Perky', 'Round', 'Cat', 'Bunny', 'Floppy', 'Horns', 'Antennae', 'Gills', 'None', 'Lop', 'Tufts'],
+    tail: ['None', 'Puff', 'Cat', 'Bushy', 'Dragon', 'Imp', 'Curly', 'Fish'],
+    build: ['Average', 'Chubby', 'Slim', 'Tall', 'Short', 'Stocky'],
+    eyes: ['Normal', 'Big', 'Dots', 'Sleepy', 'Wide-set', 'Close-set'],
+    iris: ['Dark', 'Blue', 'Green', 'Red', 'Purple', 'Gold'],
+    face: ['Plain', 'Muzzle', 'Beak', 'Fangs', 'Whiskers', 'Freckles', 'Button nose', 'Buck teeth'],
+    top: ['Smooth', 'Tuft', 'Mohawk', 'Curl', 'Spikes', 'Sprout', 'Fringe']
+  };
+  LOOKS.trim = LOOKS.fur; const GENES = Object.keys(LOOKS);
   // What makes each creature itself. The head of the house keeps these on the save itself; everyone else is one of these objects.
-  const P = ['pid', 'name', 'sex', 'born', 'life', 'lvl', 'xp', 'str', 'agi', 'vit', 'inh', 'gear', 'hp', 'hurt', 'heal', 'wound', 'form', 'slob', 'awake', 'gen', 'kc', 'fur', 'mark', 'pa', 'out', 'old', 'egg', 'crit', 'loo', 'going'];
+  const P = ['pid', 'name', 'sex', 'born', 'life', 'lvl', 'xp', 'str', 'agi', 'vit', 'inh', 'gear', 'hp', 'hurt', 'heal', 'wound', 'form', 'slob', 'awake', 'gen', 'kc', 'fur', 'mark', 'pa', 'out', 'old', 'egg', 'crit', 'loo', 'going', 'dna', 'hid', 'kin'];
 
   const rnd = Math.random, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const pick = a => a[Math.floor(rnd() * a.length)];
   const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const fmt = n => n < 1000 ? '' + Math.round(n) : n < 1e4 ? (n / 1e3).toFixed(1) + 'K' : n < 1e6 ? Math.round(n / 1e3) + 'K' : (n / 1e6).toFixed(1) + 'M';
 
+  // ---- looks and genes. fur and mark sit on the creature itself, the rest in p.dna. p.hid holds genes carried unseen.
+  const RARE = 2, wild = k => k === 'fur' ? (rnd() < 0.03 ? LOOKS.fur.length - 1 - Math.floor(rnd() * RARE) : Math.floor(rnd() * (LOOKS.fur.length - RARE))) : Math.floor(rnd() * LOOKS[k].length);
+  function genes() { const g = {}; for (const k of GENES) g[k] = wild(k === 'trim' ? 'fur' : k); if (rnd() < 0.4) g.trim = g.fur; return g; }
+  const shown = p => ({ ...p.dna, fur: p.fur, mark: p.mark });
+  const dress = (p, g) => { const { fur, mark, ...rest } = g; p.fur = fur; p.mark = mark; p.dna = rest; };
+  const plain = fur => ({ trim: fur, ears: 0, tail: 0, build: 0, eyes: 0, iris: 0, face: 0, top: 0 });
+  // Each gene comes from one parent. Some babies are an even mix, others lean strongly towards one side.
+  // A parent sometimes passes on a gene it carries unseen, and now and then something brand new turns up.
+  function inherit(a, b) {
+    const lean = rnd() < 0.35 ? 0.5 : rnd() < 0.5 ? 0.82 : 0.18, A = shown(a), B = shown(b), g = {}, hid = {}, src = {};
+    for (const k of GENES) {
+      const i = rnd() < lean ? 0 : 1, me = [a, b][i], x = rnd();
+      if (x < 0.05) { g[k] = wild(k === 'trim' ? 'fur' : k); src[k] = 2; } else if (x < 0.17 && me.hid) { g[k] = me.hid[k]; src[k] = i + 3; } else { g[k] = [A, B][i][k]; src[k] = i; }
+      hid[k] = rnd() < 0.5 ? [B, A][i][k] : (([b, a][i].hid || [B, A][i])[k]);
+    }
+    if (src.fur < 2 && g.trim === g.fur && A.fur !== B.fur && rnd() < 0.5) { g.trim = [B, A][src.fur].fur; src.trim = 1 - src.fur; } // both parents' colours on one coat
+    return { g, hid, lean, kin: { n: [a.name, b.name], src } };
+  }
+  // Which parent a child resembles most: 0, 1, or -1 for an even mix.
+  function after(p) { if (!p.kin) return -1; const v = Object.values(p.kin.src).map(x => x > 2 ? x - 3 : x), a = v.filter(x => x === 0).length, b = v.filter(x => x === 1).length; return a >= b * 1.8 ? 0 : b >= a * 1.8 ? 1 : -1; }
+
   const lifespan = () => (9 + rnd() * 3) * 24 * H;
   function create(name, now, sex) {
-    return migrate({
+    const { fur, mark, ...dna } = genes();
+    return migrate({ fur, mark, dna, hid: genes(),
       v: 1, name, born: now, t: now, mode: 'egg', timer: 25,
       fed: 60, clean: 90, mood: 70, rest: 100, hp: 40, lvl: 1, xp: 0, str: 0, agi: 0, vit: 0,
       sick: false, hurt: 0, heal: 0, peril: 0, why: '', soiled: false, poops: [], pooT: 0.5 * H,
@@ -102,18 +138,18 @@ const Sim = (() => {
   }
   // Fills in anything an older save lacks.
   function migrate(s) {
-    const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0,
+    const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: wild('fur'), mark: 0, kin: null, pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0,
       mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, began: s.born, doing: null, passT: 0, strT: 0, meetK: 'love', flirts: 0, flame: null, rival: null };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
     s.tot.did = s.tot.did || 0;
     // Partner, children and sweetheart need the newer fields too, not only the head of the house.
-    for (const p of [s, s.mate, ...s.kids, s.crush && s.crush.p, s.meet, s.flame, s.rival]) if (p) { if (!Number.isFinite(p.loo)) p.loo = 80; if (!Number.isFinite(p.going)) p.going = 0; if (!Number.isFinite(p.crit)) p.crit = 0; }
+    for (const p of [s, s.mate, ...s.kids, s.crush && s.crush.p, s.meet, s.flame, s.rival]) if (p) { if (!Number.isFinite(p.loo)) p.loo = 80; if (!Number.isFinite(p.going)) p.going = 0; if (!Number.isFinite(p.crit)) p.crit = 0; if (!p.dna) p.dna = plain(p.fur); if (!p.hid) p.hid = genes(); } // older creatures keep their looks but carry new genes
     return s;
   }
   const fullname = (s, sex) => { const used = [s, s.mate, ...s.kids, ...s.past.slice(-6).map(p => ({ name: p.n }))].filter(Boolean).map(p => p.name), f = NAMES[sex].filter(n => !used.includes(n)); return pick(f.length ? f : NAMES[sex]); };
   function person(s, o) {
-    const sex = o.sex || pick(['m', 'f']);
-    return { pid: s.npid++, name: fullname(s, sex), sex, born: s.t, life: lifespan(), lvl: 1, xp: 0, str: 0, agi: 0, vit: 0, inh: 0, gear: { weapon: null, hat: null, armour: null, charm: null }, hp: 40, hurt: 0, heal: 0, wound: 0, form: '', slob: 0, awake: 0, gen: 1, kc: 0, fur: Math.floor(rnd() * FURS), mark: Math.floor(rnd() * MARKS), pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0, ...o };
+    const sex = o.sex || pick(['m', 'f']), { fur, mark, ...dna } = genes();
+    return { pid: s.npid++, name: fullname(s, sex), sex, born: s.t, life: lifespan(), lvl: 1, xp: 0, str: 0, agi: 0, vit: 0, inh: 0, gear: { weapon: null, hat: null, armour: null, charm: null }, hp: 40, hurt: 0, heal: 0, wound: 0, form: '', slob: 0, awake: 0, gen: 1, kc: 0, fur, mark, dna, hid: genes(), kin: null, pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0, ...o };
   }
   const everyone = s => s.mate ? [s, s.mate, ...s.kids] : s.kids.length ? [s, ...s.kids] : [s];
   const folks = s => everyone(s).filter(p => !p.egg);
@@ -334,7 +370,6 @@ const Sim = (() => {
   const canMeet = s => grown(s) && !s.mate && !s.crush && (!elder(s, s) || !future(s));
   const canEgg = s => s.mate && (!elder(s, s) && !elder(s, s.mate) || !future(s));
   const room = s => HOUSES[s.house].room - everyone(s).length;
-  const furOf = (a, b, k, n) => rnd() < 0.12 ? Math.floor(rnd() * n) : pick([a, b])[k];
   // Strangers turn up every few hours. Rivals and friends come at any age; romance needs a grown, single pet,
   // starts with flirting, and only turns into love after a few of those.
   function stranger(s, ev) {
@@ -412,8 +447,8 @@ const Sim = (() => {
   // With an egg due and no space, the oldest child past half its life moves out. Never the chosen heir.
   function flyNest(s) { const k = s.kids.filter(k => !k.egg && grown(k) && k.pid !== s.heir && s.t - k.born > k.life * 500).sort((a, b) => a.born - b.born)[0]; if (k) leave(s, k); }
   function layEgg(s, ev) {
-    const a = s, b = s.mate, av = k => Math.round((a[k] + b[k]) * 0.2), o = { str: av('str'), agi: av('agi'), vit: av('vit') };
-    const k = person(s, { ...o, inh: o.str + o.agi + o.vit, egg: s.t + H * 1000, gen: Math.max(a.gen, b.gen) + 1, fur: furOf(a, b, 'fur', FURS), mark: furOf(a, b, 'mark', MARKS), pa: [a.pid, b.pid] });
+    const a = s, b = s.mate, q = inherit(a, b), av = k => Math.round((a[k] * q.lean + b[k] * (1 - q.lean)) * 0.4), o = { str: av('str'), agi: av('agi'), vit: av('vit') };
+    const k = person(s, { ...o, inh: o.str + o.agi + o.vit, egg: s.t + H * 1000, gen: Math.max(a.gen, b.gen) + 1, hid: q.hid, kin: q.kin, pa: [a.pid, b.pid] }); dress(k, q.g);
     s.kids.push(k); s.eggT = 12 * H; note(s, `${s.name} and ${b.name} have an egg!`); ev && ev({ k: 'egg' });
   }
   const CRIT = 3; // rounds of nursing a critical pet needs before it can start to recover
@@ -549,9 +584,9 @@ const Sim = (() => {
       if (!unfit(s) && s.hp / max > 0.85) sendOut(s); else s.timer = 5;
     }
   }
-  const look = (s, h) => ({ stage: stage(s), sex: s.sex, fur: s.fur, mark: s.mark, old: elder(h || s, s), weapon: s.gear.weapon && s.gear.weapon.k, wr: s.gear.weapon ? s.gear.weapon.r : 0, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
+  const look = (s, h) => ({ stage: stage(s), sex: s.sex, ...s.dna, fur: s.fur, mark: s.mark, old: elder(h || s, s), weapon: s.gear.weapon && s.gear.weapon.k, wr: s.gear.weapon ? s.gear.weapon.r : 0, hat: s.gear.hat && s.gear.hat.k, armour: s.gear.armour && s.gear.armour.k });
   const how = w => (w === 'battle' ? 'in ' : 'of ') + w;
-  function hatch(s, k, ev) { k.egg = 0; k.born = s.t; k.hp = stats(k, null, s).max; note(s, `${k.name} hatched. It's a ${k.sex === 'm' ? 'boy' : 'girl'}!`); outfit(s); ev && ev({ k: 'born', p: k }); }
+  function hatch(s, k, ev) { k.egg = 0; k.born = s.t; k.hp = stats(k, null, s).max; note(s, `${k.name} hatched. It's a ${k.sex === 'm' ? 'boy' : 'girl'}!${after(k) < 0 ? '' : ` Takes after ${k.kin.n[after(k)]}`}`); outfit(s); ev && ev({ k: 'born', p: k }); }
   function promote(s, p) {
     if (s.mate === p) s.mate = null; else s.kids = s.kids.filter(k => k !== p);
     for (const k of P) s[k] = p[k];
@@ -639,6 +674,6 @@ const Sim = (() => {
     for (const p of folks(s)) { const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(p) - (p.str + p.agi + p.vit))); p[stat] += g; best = Math.max(best, g); }
     return best;
   }
-  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, DO, startDo, stranger, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
+  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, LOOKS, GENES, genes, shown, inherit, after, DO, startDo, stranger, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

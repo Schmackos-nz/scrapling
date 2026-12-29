@@ -79,41 +79,81 @@
     ci = old; ps = 0;
   }
   const shadow = (x, y, w) => { if (era() >= 3) inked('stone', () => srect(x - w / 2 + 1, y, w - 2, 1, 2)); };
+  // The body for a look: original ears or a bald head, then widened, slimmed, stretched or squashed to the build.
+  const frames = new Map();
+  function bodyOf(look) {
+    const st = Art.pets[look.stage] ? look.stage : 'baby', P = Art.pets[st], b = look.build || 0; if (st === 'egg' || (!look.ears && !b)) return P;
+    const key = st + (look.ears ? 1 : 0) + b; if (frames.has(key)) return frames.get(key);
+    const small = st === 'baby', kid = small || st === 'child', dw = [0, small ? 1 : 2, -1, 0, 0, small ? 1 : 2][b], dh = small ? 0 : [0, 0, 0, kid ? 1 : 2, kid ? -1 : -2, -1][b], hw = P.s.w / 2, at = P.arm[0] + 1;
+    let rows = []; for (let j = 0; j < P.s.h; j++) rows.push([...P.s.d.slice(j * P.s.w, j * P.s.w + hw)]); if (look.ears) for (const [j, t] of Art.bald[st]) rows[j] = t.slice();
+    rows = rows.map(q => dw > 0 ? [...q, ...Array(dw).fill(q[hw - 1])] : q.slice(0, hw + dw)); if (dh > 0) rows.splice(at, 0, ...Array(dh).fill(0).map(() => rows[at].slice())); else if (dh < 0) rows.splice(at, -dh);
+    const w = (hw + dw) * 2, d = new Uint8Array(w * rows.length); rows.forEach((q, j) => { d.set(q, j * w); d.set(q.slice().reverse(), j * w + hw + dw); });
+    const R1 = { ...P, s: { w, h: rows.length, d }, dw, hand: [P.hand[0] + dw, P.hand[1] + (P.hand[1] > at ? dh : 0)], arm: [P.arm[0], P.arm[1] + dh] }; frames.set(key, R1); return R1;
+  }
+  // Which pixels a marking covers. i, j from the sprite's corner, ax = distance from its middle.
+  function marked(m, i, j, ax, sp, P, cx0) {
+    switch (m) {
+      case 1: return (i * 7 + j * 13) % 23 < 3; case 2: return ax > sp.w * .24 && j % 4 === 1; case 3: return j > P.ey - 3 && j < P.ey + 3 && ax < P.ex + 2; case 4: return j > sp.h * .72;
+      case 5: return ((i - cx0) / (sp.w * .24)) ** 2 + ((j - sp.h * .72) / (sp.h * .22)) ** 2 < 1; case 6: return i < cx0; case 7: return ax < 1.6 && j < P.my - 1; case 8: return Math.sin(i * .8 + 1) + Math.sin(j * .62 + i * .25) > .85;
+      case 9: return j > P.my && (j - P.my) % 5 < 2; case 10: return Math.hypot(i - cx0 - P.ex, j - P.ey - .5) < 3.3; case 11: return j < P.head + 2 || j > sp.h - 5; default: return false;
+    }
+  }
   // the pet, standing with its feet on ground line gy, centred on x
   function pet(look, x, gy, o = {}) {
-    const P = Art.pets[look.stage] || Art.pets.baby, sp = P.s; x = Math.round(x);
+    const P = bodyOf(look), sp = P.s; x = Math.round(x);
     const sq = o.squash ? 1 : 0, left = x - sp.w / 2, top = Math.round(gy) - sp.h + 1;
     const fur = INK['fur' + (look.fur || 0)], old = ci, E = era(), cx0 = sp.w / 2 - .5; if (!o.noShadow) shadow(x, gy > FLOOR ? gy + 1 : gy > FLOOR - 6 && !OY ? FLOOR + 1 : gy + 1, sp.w);
+    const egg = look.stage === 'egg', trim = look.trim == null ? fur : INK['fur' + look.trim], two = trim !== fur, small = look.stage === 'baby' || look.stage === 'child', at = Art.at[look.stage], ear = !egg && Art.ears[look.ears || 0];
+    // ears, tails and crests: + in their art is the second colour
+    const part = (q, px0, py0, flip, main) => { for (let j = 0; j < q.h; j++) for (let i = 0; i < q.w; i++) { const v = q.d[j * q.w + (flip ? q.w - 1 - i : i)]; if (!v) continue; ci = main != null ? main : v === 2 ? trim : fur; ps = lit(i, j, q.w, q.h) * .6; S(px0 + i, py0 + j, o.white ? (v === 1 ? 3 : 1) : v === 2 && two ? 1 : v); } };
+    const setEars = () => { const q = ear[small ? 1 : 0], ink1 = ear[3] ? INK[ear[3]] : null, dw = P.dw || 0; for (const d of [0, 1]) { const w = q.w, c = ear[2] ? at[2] + dw + (small ? 0 : 1) : at[0] + (dw > 0 ? 1 : 0), y0 = ear[2] ? top + at[3] + sq - 1 - (look.ears === 7 ? 1 : 0) : top + at[1] + sq - q.h + 1; part(q, d ? x + c - (w >> 1) : x - c - w + (w >> 1), y0, d, ink1); } };
+    if (!egg && look.tail) { const q = Art.tail[look.tail], wag = Math.floor(T * 3 + (look.fur || 0)) % 4 === 0 ? 1 : 0; part(q, Math.round(left) + (small ? 3 : 4) - q.w + (look.stage === 'dasher' ? 4 : 0), top + sp.h - q.h - (small ? 1 : 2) - wag, 0); }
+    if (ear && !ear[2]) setEars();
     for (let j = 0; j < sp.h; j++) for (let i = 0; i < sp.w; i++) {
       let v = sp.d[j * sp.w + i]; if (!v) continue; ci = fur; ps = lit(i, j, sp.w, sp.h);
-      if (E >= 3 && v === 1 && look.mark && look.stage !== 'egg') { // inherited markings
-        const m = look.mark, ax = Math.abs(i - cx0);
-        if (m === 1 && ((i * 7 + j * 13) % 23 < 3)) v = 2; else if (m === 2 && ax > sp.w * .24 && j % 4 === 1) v = 2; else if (m === 3 && j > P.ey - 3 && j < P.ey + 3 && ax < P.ex + 2) v = 2; else if (m === 4 && j > sp.h * .72) v = 2;
-      }
+      if (egg) { if (v === 2 && two) { ci = trim; v = 1; } }
+      else if (E >= 3 && v < 3 && look.mark && marked(look.mark, i, j, Math.abs(i - cx0), sp, P, cx0)) { if (two) ci = trim; else v = 2; } // inherited markings
       if (look.stage !== 'egg' && look.armour != null && v < 3 && j >= P.arm[0] && j <= P.arm[1] && Math.abs(i + .5 - sp.w / 2) < sp.w * 0.31) {
         const k = look.armour; ci = BY.armour[k]; v = k === 0 ? (j < P.arm[0] + 3 ? 2 : v) : k === 1 ? (Math.abs(i + .5 - sp.w / 2) < 1.5 ? 1 : 2) : k === 2 ? ((i + j) % 2 ? 2 : 3) : k === 3 ? (j === P.arm[0] || j === P.arm[1] || i === sp.w / 2 ? 3 : 1) : ((i >> 1) % 2 ? 3 : 2);
       }
       if (o.white) v = v === 1 ? 3 : 1;
       if (j < sp.h - 3 || !sq) S(left + i, top + j + (j < sp.h - 3 ? sq : 0), v); else S(left + i, top + j, v);
     }
+    if (E >= 4 && look.fur === 19 && !o.white && !egg) inked('shine', () => { for (let i = 0; i < 6; i++) if (Math.floor(T * 2 + i * 1.7) % 3) { const a = 2 + (i * 5) % (sp.w - 4), b = P.my + 2 + (i * 7) % Math.max(1, sp.h - P.my - 4); if (sp.d[b * sp.w + a] === 1) S(left + a, top + b, 1); } });
+    if (ear && ear[2]) setEars();
     ci = 0; ps = 0;
-    if (look.stage === 'egg') { ci = old; return; }
-    const ey = top + P.ey + sq, ink = o.white ? 1 : 3, e = o.eye || 'open', es = P.es;
+    if (egg) { ci = old; return; }
+    const ey = top + P.ey + sq, ink = o.white ? 1 : 3, e = o.eye || 'open', kind = look.eyes || 0, es = kind === 2 ? 1 : P.es, face = o.mouth === 'none' ? 0 : look.face || 0;
+    const pex = P.ex + (kind === 4 && !small ? 1 : kind === 5 && P.ex > 2 ? -1 : 0);
+    if (face === 1) { ci = two ? trim : fur; for (let b = -1; b <= 3; b++) for (let a = -4; a < 4; a++) if (((a + .5) / 4) ** 2 + ((b - 1) / 2.4) ** 2 < 1) S(x + a, top + P.my + sq + b, o.white ? 3 : two ? 1 : 2); ci = 0; }
     for (const d of [-1, 1]) {
-      const ex = d < 0 ? x - P.ex - (es - 1) : x + P.ex - 1 - (es - 1) + (es - 1);
-      const X = d < 0 ? x - P.ex - es + 1 : x + P.ex - 1;
-      if (e === 'open') { srect(X, ey - (es > 1 ? 0 : 1), es, 2, ink); if (E >= 3 && es > 1 && !o.white) inked('shine', () => S(X, ey, 1)); }
+      const ex = d < 0 ? x - pex - (es - 1) : x + pex - 1 - (es - 1) + (es - 1);
+      const X = d < 0 ? x - pex - es + 1 : x + pex - 1;
+      if (e === 'open') {
+        const tall = kind === 1 ? 3 : 2, y0 = ey - (es > 1 && kind !== 1 ? 0 : 1), iris = E >= 2 && !o.white && look.iris ? ['', 'blue', 'green', 'red', 'purple', 'gold'][look.iris] : '';
+        srect(X, y0, es, tall, ink); if (iris) inked(iris, () => srect(X, y0 + tall - 1, es, 1, 2)); if (E >= 3 && es > 1 && !o.white) inked('shine', () => S(X, y0, 1));
+        if (kind === 3) { ci = fur; srect(X, y0, es, 1, o.white ? 3 : 2); ci = 0; srect(X - 1, y0 - 1, es + 2, 1, ink); }
+      }
       else if (e === 'closed') srect(X - (d < 0 ? 0 : 0), ey + 1, Math.max(2, es), 1, ink);
       else if (e === 'happy') { S(X, ey, ink); S(X + 1, ey, ink); S(X - 1, ey + 1, ink); S(X + 2, ey + 1, ink); }
       else if (e === 'x') { S(X, ey - 1, ink); S(X + 2, ey - 1, ink); S(X + 1, ey, ink); S(X, ey + 1, ink); S(X + 2, ey + 1, ink); }
       else if (e === 'mad') { srect(X, ey, es, 2, ink); S(d < 0 ? X - 1 : X + es, ey - 2, ink); S(d < 0 ? X : X + es - 1, ey - 1, ink); }
     }
-    if (look.sex === 'f' && (e === 'open' || e === 'closed')) for (const d of [-1, 1]) S(d < 0 ? x - P.ex - es : x + P.ex - 1 + es, ey - 1 + (e === 'closed' ? 1 : 0), ink); // lashes
-    if (E >= 2 && !o.white && e !== 'none') inked('blush', () => { S(x - P.ex - es, ey + 2, 1); S(x + P.ex + es - 1, ey + 2, 1); });
-    if (look.old && e !== 'none') inked('white', () => { srect(x - P.ex - es, ey - 2, es + 1, 1, 2); srect(x + P.ex - 1, ey - 2, es + 1, 1, 2); if (look.sex === 'm') { srect(x - 3, top + P.my + sq + 2, 6, 2, 2); srect(x - 2, top + P.my + sq + 4, 4, 1, 2); } });
+    if (look.sex === 'f' && (e === 'open' || e === 'closed')) for (const d of [-1, 1]) S(d < 0 ? x - pex - es : x + pex - 1 + es, ey - 1 + (e === 'closed' ? 1 : 0), ink); // lashes
+    if (E >= 2 && !o.white && e !== 'none') inked('blush', () => { S(x - pex - es, ey + 2, 1); S(x + pex + es - 1, ey + 2, 1); });
+    if (look.old && e !== 'none') inked('white', () => { srect(x - pex - es, ey - 2, es + 1, 1, 2); srect(x + pex - 1, ey - 2, es + 1, 1, 2); if (look.sex === 'm') { srect(x - 3, top + P.my + sq + 2, 6, 2, 2); srect(x - 2, top + P.my + sq + 4, 4, 1, 2); } });
     const my = top + P.my + sq, m = o.mouth || 'smile';
     if (m === 'none') { } else if (m === 'smile') { S(x - 2, my, ink); S(x + 1, my, ink); S(x - 1, my + 1, ink); S(x, my + 1, ink); }
     else if (m === 'open') srect(x - 1, my, 2, 2, ink); else if (m === 'sad') { S(x - 2, my + 1, ink); S(x + 1, my + 1, ink); S(x - 1, my, ink); S(x, my, ink); } else srect(x - 1, my, 2, 1, ink);
+    if (face && !o.white) {
+      if (face === 2) inked('gold', () => { const open1 = m === 'open' ? 1 : 0; srect(x - 2, my - 1, 4, 1, 3); srect(x - 2, my, 4, 1, 1); srect(x - 1, my + 1 + open1, 2, 1, 2); S(x - 3, my, 3); S(x + 2, my, 3); S(x - 2, my + 1, 3); S(x + 1, my + 1, 3); srect(x - 1, my + 2 + open1, 2, 1, 3); });
+      else if (face === 3) inked('white', () => { S(x - 2, my + 1, 1); S(x + 1, my + 1, 1); if (!small) { S(x - 2, my + 2, 1); S(x + 1, my + 2, 1); } });
+      else if (face === 4) for (const d of [-1, 1]) for (const [a, b] of [[0, 0], [1, 0], [2, -1], [0, 2], [1, 2], [2, 3]]) S(d < 0 ? x - pex - 2 - a : x + pex + 1 + a, my + b - 1, 3);
+      else if (face === 5) { ci = fur; for (const d of [-1, 1]) for (const [a, b] of [[0, 0], [2, 0], [1, 1]]) S(d < 0 ? x - pex - 1 - a : x + pex + a, my - 1 + b, 3); ci = 0; }
+      else if (face === 6) inked('pink', () => { srect(x - 1, my - 2, 2, 1, 3); S(x - 1, my - 1, 2); S(x, my - 1, 2); });
+      else if (face === 7) inked('white', () => srect(x - 1, my + (m === 'open' ? 0 : 2), 2, small ? 1 : 2, 1));
+    }
+    if (look.top && look.hat == null) { const q = Art.top[look.top]; part(q, x - (q.w >> 1), top + P.head + sq - q.h + (look.top === 6 ? 3 : 1), 0, look.top === 5 ? INK.green : trim); ci = 0; ps = 0; }
     if (look.hat != null) { const h = Art.hat[look.hat]; spr(h, x - Math.floor(h.w / 2), top + P.head + sq - h.h + 1, { white: o.white, c: BY.hat[look.hat] }); }
     if (look.sex === 'f') inked('pink', () => { const bx = Math.round(left + sp.w * .2), by = top + P.head + sq - 1; for (const [a, b, t] of [[0, 0, 3], [1, 0, 2], [3, 0, 2], [4, 0, 3], [0, 1, 3], [1, 1, 2], [2, 1, 3], [3, 1, 2], [4, 1, 3], [0, 2, 3], [1, 2, 3], [3, 2, 3], [4, 2, 3]]) S(bx + a - 1, by + b, t); });
     if (look.weapon != null && !o.noWeapon) { const w = Art.weapon[look.weapon]; spr(w, x + P.hand[0] - 2 + (o.swing ? 2 : 0), top + P.hand[1] - w.h + 2 + (o.swing ? 3 : 0), { white: o.white, c: BY.weapon[look.weapon] }); }
@@ -205,7 +245,7 @@
     else if (e.k === 'dated') { snd.win(); say(e.love >= 100 ? 'True love!' : `Lovely date! Love ${Math.round(e.love)}%`, 6); save(); }
     else if (e.k === 'mate') { snd.level(); start('cheer', 4); say(`${e.p.name} moved in!`, 6); save(); }
     else if (e.k === 'egg') { snd.level(); if (!game && s.mode === 'home') start('cheer', 3); say('A new egg! It hatches in an hour', 6); save(); }
-    else if (e.k === 'born') { snd.level(); say(`${e.p.name} hatched. It's a ${e.p.sex === 'm' ? 'boy' : 'girl'}!`, 7); save(); }
+    else if (e.k === 'born') { snd.level(); say(`${e.p.name} hatched. It's a ${e.p.sex === 'm' ? 'boy' : 'girl'}!${Sim.after(e.p) < 0 ? '' : ` Takes after ${e.p.kin.n[Sim.after(e.p)]}`}`, 8); save(); }
     else if (e.k === 'old') say(`${e.p.name} is getting old`, 6);
     else if (e.k === 'wake') { if (e.sweet || game && game.k === 'dream') { game = null; snd.level(); if (scr === 'main') start('cheer', 3); say('Fully rested! What a dream!', 5); save(); } }
     else if (e.k === 'pants') say('Changed into spare pants'); else if (e.k === 'robot') { snd.tick(); say('The robot swept up'); }
@@ -290,13 +330,15 @@
       else if (Sim.canEgg(s)) rows.push(...Tx(`An egg may come in about ${Math.max(1, Math.ceil(s.eggT / 3600))}h if everyone is fed and happy.`, { dim: 1 }));
       return { title: 'Family', rows }; },
     one: pid => { const p = Sim.byId(s, pid); if (!p) return { title: 'Gone', rows: Tx('No longer here.') };
-      const rows = [], left = (p.life * 1000 - (s.t - p.born)) / 86400000; if (!p.egg) rows.push(R('Stats', () => open(() => M.stats(pid))), R('Gear', () => { who = pid; open(M.bag); }));
+      const rows = [], left = (p.life * 1000 - (s.t - p.born)) / 86400000; if (!p.egg) rows.push(R('Stats', () => open(() => M.stats(pid))), R('Looks', () => open(() => M.looks(pid)), { sub: (a => a < 0 ? (p.kin ? 'A mix of both parents' : '') : 'Takes after ' + p.kin.n[a])(Sim.after(p)) }), R('Gear', () => { who = pid; open(M.bag); }));
       if (!p.egg) rows.push(...Tx(left < 1 ? `${He(p)} is very old. Days are numbered.` : `${He(p)} has about ${Math.ceil(left)} days left to live.`, { dim: 1 }));
       if (p !== s && !p.egg) rows.push(R('Comes along: ' + (p.out ? 'Yes' : 'No'), () => { p.out = !p.out; snd.tick(); refresh(); }, { sub: p.lvl < 5 ? 'From level 5' : p === s.mate ? 'Fights at your side' : 'Two youngsters at most' }));
       if (p !== s && p !== s.mate && !p.egg) { const h = !s.mate && Sim.heirOf(s) === p || s.heir === pid; rows.push(R('Heir: ' + (h ? 'Yes' : 'No'), () => { s.heir = s.heir === pid ? 0 : pid; snd.tick(); refresh(); }, { sub: 'Next in line. Never moves out alone' })); }
       if (!p.egg) rows.push({ l: 'Toilet', right: Math.round(p.loo) + '%', txt: 1 }); rows.push(R('Rename', () => naming(p)));
       if (s.kids.includes(p) && !p.egg && Sim.grown(p)) rows.push(R('Move out', () => open(() => ({ title: 'Move out?', rows: [...Tx(`${p.name} will leave for good, and send you some coins. It makes room at home.`), R('Stay', back), R('Wave goodbye', () => { const v = Sim.leave(s, p); snd.win(); home(); say(`${p.name} left you $${fmt(v)}`, 6); save(); })] })), { sub: 'Makes room for a new egg' }));
       return { title: p.name + (p.sex === 'm' ? ' (boy)' : ' (girl)'), rows }; },
+    looks: pid => { const p = Sim.byId(s, pid) || s, g = Sim.shown(p), K = p.kin, NAME = { fur: 'Fur', trim: 'Second colour', mark: 'Pattern', ears: 'Ears', tail: 'Tail', build: 'Build', eyes: 'Eyes', iris: 'Eye colour', face: 'Face', top: 'Crest' };
+      return { title: p.name, rows: Sim.GENES.flatMap(k => [{ l: NAME[k], right: k === 'trim' && g.trim === g.fur ? 'None' : Sim.LOOKS[k][g[k]], txt: 1 }, ...(K ? Tx((x => x === 2 ? 'All ' + his(p) + ' own' : x > 2 ? `From ${K.n[x - 3]}'s side of the family` : 'From ' + K.n[x])(K.src[k]), { dim: 1 }) : [])]).concat(K ? [] : Tx('Babies take after both parents, and sometimes one more than the other.', { dim: 1 })) }; },
     stats: pid => { const q = Sim.byId(s, pid) || s, p = Sim.stats(q, null, s), pc = v => Math.round(v * 100) + '%', L = (l, r) => ({ l, right: '' + r, txt: 1 }); const age = (s.t - q.born) / 3600000;
       return { title: q.name, rows: [L(`Level ${q.lvl}`, `${fmt(q.xp)}/${fmt(Sim.next(q.lvl))} xp`), L('Age', age < 48 ? Math.floor(age) + ' hours' : Math.floor(age / 24) + ' days'), L('Generation', q.gen), L('Power', fmt(Sim.power(q, null, s))),
         { l: 'Fighting', txt: 1, head: 1 }, L('Health', `${fmt(q.hp)}/${fmt(p.max)}`), L('Damage', fmt(p.atk)), L('Armour', fmt(p.def)), L('Atk speed', (p.speed < 0 ? '' : '+') + pc(p.speed)), L('Crit chance', pc(p.crit)), L('Dodge', pc(p.dodge)), ...['multi', 'leech', 'burn', 'thorns'].filter(k => p[k]).map(k => L(Sim.FX[k][1], pc(p[k]))), ...Object.keys(Sim.UNI).filter(k => p[k]).flatMap(k => [{ l: '* ' + Sim.UNI[k][0], txt: 1 }, ...Tx(Sim.UNI[k][1](p[k]), { dim: 1 })]),
@@ -315,7 +357,7 @@
       R('Graveyard', () => open(M.graves)), R('Start over', () => open(() => ({ title: 'Start over?', rows: [...Tx(`${s.name}${Sim.everyone(s).length > 1 ? ' and the whole family' : ''} will leave for good, with everything you own. This can't be undone.`), R('Keep playing', back), R('Say goodbye', () => { home(); naming(); })] })))] }),
     log: () => ({ title: 'Journal', rows: s.log.slice().reverse().flatMap(e => { const d = new Date(e.t); return [{ l: d.toLocaleDateString('en', { weekday: 'short' }) + ' ' + d.getHours() + ':' + ('' + d.getMinutes()).padStart(2, '0'), txt: 1, dim: 1 }, ...Tx(e.m), { l: '', txt: 1 }]; }).concat(s.log.length ? [] : Tx('Nothing yet.')) }),
     graves: () => ({ title: 'Graveyard', rows: meta.graves.length ? meta.graves.flatMap(g => [{ l: g.n, right: 'level ' + g.l, txt: 1 }, ...Tx(`${g.gen ? 'Generation ' + g.gen + '. ' : ''}Lived ${g.h < 48 ? g.h + ' hours' : Math.round(g.h / 24) + ' days'}, won ${g.k} fights. Died ${Sim.how(g.w)}.`, { dim: 1 }), { l: '', txt: 1 }]) : Tx('Empty. Keep it that way.') }),
-    help: () => ({ title: 'How to play', rows: Tx('Your pet hatches, then goes out by itself, even while this page is closed: fighting, fishing, foraging, swimming, hunting for chests and more. All of it earns experience, and so does the passing of time. Finds are put on if they are better.\n \nYour job is CARE: feed, clean, heal, play and put to bed. A hungry, filthy, tired or sad pet stays home. Tap a bar to jump straight to it, or tap the level to see experience. Everyone wanders the house; tap < or > to look in other rooms.\n \nLOO: grown-ups find the toilet by themselves. Anyone under level 20 may go wherever they are, and you clean up. Use CARE, Clean, Potty break to beat them to it.\n \nREST: your pet falls asleep when nearly worn out, or you can put it to bed early. Tap a sleeping pet to guard its dream: pop the bad energy, and let the good things drift in. Fill the bar and the dream turns sweet: rest is 50 times faster until fully rested.\n \nBadly hurt? Use CARE, Heal. Injury, illness or an empty belly will kill in under a day. A deadly blow in battle has an even chance of being survived in critical condition, which takes three rounds of nursing.\n \nTap during a fight to cheer. Cheers charge a super hit and help dodge big boss attacks.\n \nFAMILY: strangers turn up now and then. Some become rivals, some friends. A grown pet (level 20) may flirt, and in time fall in love. After enough dates they move in together, fight side by side and have eggs. Children join in from level 5.\n \nPets live 9 to 12 days. When one dies, the partner and then the children take over and keep everything. If nobody is left, you start again.\n \nFAMILY also holds the gear. Spend coins in the SHOP. A bigger house holds more children.\n \nBeat bosses and grow your family, and the world on screen will gain colour.\n \nOn a keyboard: A next, B choose, C back.') })
+    help: () => ({ title: 'How to play', rows: Tx('Your pet hatches, then goes out by itself, even while this page is closed: fighting, fishing, foraging, swimming, hunting for chests and more. All of it earns experience, and so does the passing of time. Finds are put on if they are better.\n \nYour job is CARE: feed, clean, heal, play and put to bed. A hungry, filthy, tired or sad pet stays home. Tap a bar to jump straight to it, or tap the level to see experience. Everyone wanders the house; tap < or > to look in other rooms.\n \nLOO: grown-ups find the toilet by themselves. Anyone under level 20 may go wherever they are, and you clean up. Use CARE, Clean, Potty break to beat them to it.\n \nREST: your pet falls asleep when nearly worn out, or you can put it to bed early. Tap a sleeping pet to guard its dream: pop the bad energy, and let the good things drift in. Fill the bar and the dream turns sweet: rest is 50 times faster until fully rested.\n \nBadly hurt? Use CARE, Heal. Injury, illness or an empty belly will kill in under a day. A deadly blow in battle has an even chance of being survived in critical condition, which takes three rounds of nursing.\n \nTap during a fight to cheer. Cheers charge a super hit and help dodge big boss attacks.\n \nFAMILY: strangers turn up now and then. Some become rivals, some friends. A grown pet (level 20) may flirt, and in time fall in love. After enough dates they move in together, fight side by side and have eggs. Babies inherit their looks from both parents, some more from one than the other. Children join in from level 5.\n \nPets live 9 to 12 days. When one dies, the partner and then the children take over and keep everything. If nobody is left, you start again.\n \nFAMILY also holds the gear. Spend coins in the SHOP. A bigger house holds more children.\n \nBeat bosses and grow your family, and the world on screen will gain colour.\n \nOn a keyboard: A next, B choose, C back.') })
   };
   function itemRow(i, worn) { const p = person(); return R(i.n + (i.up ? ' +' + i.up : ''), () => open(() => itemMenu(i.id)), { sub: brief(i), ic: iconOf(i), ink: inkOf(i), right: worn ? '' : (d => d > 0.05 ? '+' + fmt(d) : '')(Sim.itemPower(p, i, s) - (p.gear[i.slot] ? Sim.itemPower(p, p.gear[i.slot], s) : 0)) }); }
   const iconOf = i => ({ weapon: Art.weapon, hat: Art.hat, armour: Art.armourIcon, charm: Art.charm })[i.slot][i.k];
@@ -364,7 +406,7 @@
   function smashHit() { const g = game; if (g.hit > 0 || g.r >= 5) return; const q = 1 - Math.abs(tri(g.m) - .5) * 2, sc = q > .86 ? 1 : q > .6 ? .5 : 0; g.sc += sc; g.r++; g.hit = .7; g.q = sc; sc ? snd.crit() : snd.no(); if (sc === 1) shake = .25; }
   const tri = m => { m %= 2; return m < 1 ? m : 2 - m; };
   function echoPress(i) { const g = game; if (g.show < g.seq.length) return; g.lit = i; g.litT = .2; beep([[523, 0, .15], [659, 0, .15], [784, 0, .15]][i]); if (g.seq[g.i] !== i) { snd.no(); return finish('vit', (g.seq.length - 1) / 5); } if (++g.i >= g.seq.length) { if (g.seq.length >= 6) return finish('vit', 1); echoNext(); } }
-  const spots = () => { const P = Art.pets[Sim.stage(s)].s, y = FLOOR - P.h; return [[-.2, .55], [.22, .35], [-.05, .8], [.3, .7]].map(([a, b]) => [Math.round(32 + a * P.w), Math.round(y + b * P.h)]); };
+  const spots = () => { const P = bodyOf(Sim.look(s, s)).s, y = FLOOR - P.h; return [[-.2, .55], [.22, .35], [-.05, .8], [.3, .7]].map(([a, b]) => [Math.round(32 + a * P.w), Math.round(y + b * P.h)]); };
   function patch() { if (++game.n >= 4) { game = null; Sim.bandage(s); start('cheer', 2); snd.level(); say(Sim.folks(s).some(p => p.crit) ? 'Holding on. Nurse again in 10 min' : Sim.folks(s).some(p => p.hurt) ? 'Bandaged. Now rest up' : 'Good as new!', 5); save(); } else snd.ok(); }
   function scrub(d) { const g = game; g.p += d; if (Math.random() < .5) g.bub.push({ x: 20 + Math.random() * 24, y: 38, a: 0 }); }
   function bathDone() { game = null; const soap = Sim.bathe(s); start('cheer', 2); say(soap ? 'Squeaky clean, and it will last!' : 'Squeaky clean!'); snd.level(); save(); }
@@ -454,8 +496,8 @@
     else if (bar === 1) { sx = Math.cos(b * Math.PI * (i % 2 ? -1 : 1)); dy = Math.abs(Math.sin(b * Math.PI / 2)) * 4; if (sx < 0) eye = mouth = 'none'; sx = Math.sign(sx || 1) * Math.max(.22, Math.abs(sx)); }
     else if (bar === 2) { dy = hopU * 10; lean = side * 5 * hopU; sy = f < .12 || f > .9 ? .82 : 1; mouth = 'open'; }
     else { const q = Math.min(1, (b - 12) / 3); if (b < 15) { sy = .72 + .1 * Math.sin(b * Math.PI * 4); lean = Math.sin(b * Math.PI * 4 + i) * 3; eye = 'closed'; dx = Math.sin(b * Math.PI) * 3 * q; } else { lean = (i % 2 ? -1 : 1) * 5; dy = 3 * hopU; mouth = 'open'; } }
-    if (era() >= 3) shadow(x + dx, gy + 1, Art.pets[look.stage].s.w * (1 - dy * .03));
-    const h = Art.pets[look.stage].s.h; tf = (X, Y) => { const up = gy - Y; return [x + dx + (X - x) * sx + lean * Math.max(0, up) / h, gy - up * sy - dy]; };
+    if (era() >= 3) shadow(x + dx, gy + 1, bodyOf(look).s.w * (1 - dy * .03));
+    const h = bodyOf(look).s.h; tf = (X, Y) => { const up = gy - Y; return [x + dx + (X - x) * sx + lean * Math.max(0, up) / h, gy - up * sy - dy]; };
     pet(look, x, gy, { eye, mouth, noWeapon: 1, noShadow: 1 }); tf = null;
   }
   function danceScene(look, a) {
@@ -510,7 +552,7 @@
       spr(Art.wild.bush, 42 + (Math.floor(T * 7) % 6 === 0 ? 1 : 0), FLOOR - 8, { c: 'green' }); inked('red', () => { for (const [x, y, n] of [[46, -4, .3], [52, -6, .5], [56, -3, .7], [49, -2, .85]]) if (u < n) srect(x, FLOOR + y, 2, 2, 2); else if (u < n + .1) { const q = (u - n) * 10; srect(x + (30 - x) * q, FLOOR + y - Math.sin(q * Math.PI) * 14, 2, 2, 2); } });
       const chew = [.4, .6, .8, .95].some(n => u > n && u < n + .07); gang([10, 6, 17]); pet(look, 28, FLOOR, { noWeapon: 1, squash: Math.floor(T * 3) % 2, mouth: chew && walk ? 'open' : 'smile', eye: chew ? 'happy' : 'open' });
     } else if (k === 'fish') {
-      water(36, HZ + 1); gang([7, 5, 20]); const bite = u > .72 && u < .82, land = u >= .82, P = Art.pets[look.stage], hx = 18 + P.hand[0] - P.s.w * 0, hy = FLOOR - P.s.h + 1 + P.hand[1], tx = 42, ty = hy - (land ? 18 : 11) + (bite ? 4 : 0), bx = 50, by = HZ + 6 + (bite ? 2 + Math.sin(T * 30) : Math.sin(T * 2.5));
+      water(36, HZ + 1); gang([7, 5, 20]); const bite = u > .72 && u < .82, land = u >= .82, P = bodyOf(look), hx = 18 + P.hand[0] - P.s.w * 0, hy = FLOOR - P.s.h + 1 + P.hand[1], tx = 42, ty = hy - (land ? 18 : 11) + (bite ? 4 : 0), bx = 50, by = HZ + 6 + (bite ? 2 + Math.sin(T * 30) : Math.sin(T * 2.5));
       pet(look, 18, FLOOR, { noWeapon: 1, eye: land ? 'happy' : bite ? 'mad' : Math.floor(T / 2) % 3 ? 'open' : 'closed', mouth: bite || land ? 'open' : 'smile', squash: bite });
       const stroke = (x0, y0, x1, y1, t) => { const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))) || 1; for (let i = 0; i <= n; i++) S(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, t); }, rx = 24;
       inked('wood', () => { stroke(rx, FLOOR - 6, tx, ty, 3); stroke(rx, FLOOR - 7, tx - 1, ty - 1, 2); });
@@ -544,16 +586,16 @@
   const heart2 = (x, y) => { S(x, y - 1, 2); S(x, y + 1, 2); S(x - 1, y, 2); S(x + 1, y, 2); S(x, y, 1); }; // a little star
   function fight(f, look, rep) {
     const e = f.e; ground(e.T, 0);
-    const sp = e.riv ? Art.pets[e.riv.stage].s : e.mim ? Art.wild.mimic : e.boss ? Art.boss[e.T % 8] : Art.foe[Sim.ZONES[e.T % 8].e[e.i]], bob = Math.floor(T * 2) % 2;
+    const sp = e.riv ? bodyOf(e.riv).s : e.mim ? Art.wild.mimic : e.boss ? Art.boss[e.T % 8] : Art.foe[Sim.ZONES[e.T % 8].e[e.i]], bob = Math.floor(T * 2) % 2;
     const al = f.al || [], lag = rep ? replay.acc : clamp((Date.now() - s.t) / 1000, 0, .1), ready = q => f.end || q.hp <= 0 || q.shy ? 9 : Math.max(0, q.cd - lag), wu = q => Math.min(.4, .5 / (1 + q.speed)),
       prog = (q, i) => lungeP[i] > 0 && lungeP[i] < LUNGE ? 1 - lungeP[i] / LUNGE * .5 : ready(q) < wu(q) ? (1 - ready(q) / wu(q)) * .499 : -1,
       jab = i => lungeP[i] > 0 ? Math.sin(lungeP[i] / LUNGE * Math.PI) * 5 : 0, moves = [], le = lungeE > 0 ? Math.sin(lungeE / .22 * Math.PI) * 6 : 0;
     const wob = e.wind > 0 ? (Math.floor(T * 16) % 2 ? 1 : -1) + 2 : 0;
-    const P = Art.pets[look.stage].s;
+    const P = bodyOf(look).s;
     if (e.riv) { if (f.end !== 'win' || Math.floor(T * 12) % 2) mirror(e.riv, 60 - sp.w / 2 - le, FLOOR - (le ? 2 : 0), { squash: !bob, eye: f.end === 'win' ? 'x' : 'mad', mouth: le ? 'open' : 'flat', white: flashE > 0 }); }
     else if (f.end !== 'win' || Math.floor(T * 12) % 2) spr(sp, 63 - sp.w - (e.boss ? 0 : 4) - le + wob, FLOOR - sp.h + 1 + (e.boss ? 0 : bob * -1) + (e.boss && bob && !wob ? 1 : 0), { white: flashE > 0, c: e.mim ? 'wood' : e.boss ? BY.boss[e.T % 8] : BY.foe[Sim.ZONES[e.T % 8].e[e.i]] });
     const tx = 63 - sp.w / 2 - (e.boss ? 0 : 4), ty = FLOOR - sp.h / 2;
-    const one = (q, lk, i, x, y) => { const u = lk.weapon == null ? -1 : prog(q, i), L = Art.pets[lk.stage]; if (u >= 0 && lk.weapon === 4) y -= Math.sin(Math.min(1, u * 1.9) * Math.PI) * 14; if (u >= 0) moves.push(() => strike(lk, u, x + jab(i) + L.hand[0] - 2, y - L.s.h + 1 + L.hand[1], tx, ty, { ...(u >= .5 ? hitInfo[i] : {}), ally: i > 0 }));
+    const one = (q, lk, i, x, y) => { const u = lk.weapon == null ? -1 : prog(q, i), L = bodyOf(lk); if (u >= 0 && lk.weapon === 4) y -= Math.sin(Math.min(1, u * 1.9) * Math.PI) * 14; if (u >= 0) moves.push(() => strike(lk, u, x + jab(i) + L.hand[0] - 2, y - L.s.h + 1 + L.hand[1], tx, ty, { ...(u >= .5 ? hitInfo[i] : {}), ally: i > 0 }));
       pet(lk, x + jab(i), y, { squash: (bob + i) % 2 && !jab(i), eye: q.hp <= 0 || q.shy ? 'x' : q.hp / q.max < .25 ? 'x' : 'mad', mouth: q.hp <= 0 ? 'sad' : lungeP[i] > 0 ? 'open' : 'flat', noWeapon: q.hp <= 0 || u >= 0, white: flashP[i] > 0 || superT > 0 && Math.floor(T * 14) % 2 }); };
     // the family crowds in behind the leader, clear of the foe
     if (al[2]) one(al[2], al[2].look, 3, 17, FLOOR - 13);
@@ -665,7 +707,7 @@
       if (g.hit > 0) ctext(['Miss', 'Good', 'PERFECT'][g.q * 2], SY + 20, 3, 45);
     } else if (g.k === 'dodge') {
       g.t += dt; g.nx -= dt; g.hurt -= dt; if (g.nx <= 0) { g.nx = Math.max(.32, .85 - g.t * .025); g.rocks.push({ x: Math.random() < .45 ? g.x : Math.floor(Math.random() * 5), y: -6, f: Math.random() < .22 }); }
-      const P = Art.pets[look.stage].s, sc = P.h; g.px = g.px == null ? 32 : g.px + (8 + g.x * 12 - g.px) * Math.min(1, dt * 16);
+      const P = bodyOf(look).s, sc = P.h; g.px = g.px == null ? 32 : g.px + (8 + g.x * 12 - g.px) * Math.min(1, dt * 16);
       for (const r of g.rocks) { const o = r.y; r.y += dt * (26 + g.t * 1.4); if (!r.done && r.y > FLOOR - Math.min(sc, 16) && o < FLOOR - 4 && r.x === g.x) { r.done = 1; if (r.f) { g.fruit++; snd.loot(); r.y = 99; } else { g.lives--; g.hurt = .5; shake = .2; snd.hurt(); } } spr(r.f ? Art.food.berry : Art.rock, 4 + r.x * 12, r.y, { c: r.f ? 'red' : 'stone' }); }
       g.rocks = g.rocks.filter(r => r.y < FLOOR - 4); pet(look, g.px, FLOOR, { eye: g.hurt > 0 ? 'x' : 'open', mouth: 'open', noWeapon: 1, white: g.hurt > .3 });
       for (let i = 0; i < g.lives; i++) heart(1 + i * 6, 1); tiny(Math.max(0, Math.ceil(20 - g.t)) + '', 106, SY + 3);
@@ -870,13 +912,13 @@
     else {
       shx = shake > 0 && !calm ? Math.floor(T * 30) % 2 * 2 - 1 : 0; const look = Sim.look(s, s);
       if (replay) fight(replay.f, replay.look, true);
-      else if (s.mode === 'egg') { showRoom(0); room(); pet({ stage: 'egg', fur: s.fur }, 32 + (Math.floor(T * (s.timer < 8 ? 10 : 2)) % 2), FLOOR); inked('gold', () => { for (let i = 0; i < 7; i++) { S(20 + i * 4, FLOOR, 2); S(22 + i * 4, FLOOR - 1, 2); } }); bar(34, SB + 32, 60, 6, 1 - s.timer / (s.gen > 1 ? 60 : 25), 'sGold'); }
+      else if (s.mode === 'egg') { showRoom(0); room(); pet({ stage: 'egg', fur: s.fur, trim: s.dna.trim }, 32 + (Math.floor(T * (s.timer < 8 ? 10 : 2)) % 2), FLOOR); inked('gold', () => { for (let i = 0; i < 7; i++) { S(20 + i * 4, FLOOR, 2); S(22 + i * 4, FLOOR - 1, 2); } }); bar(34, SB + 32, 60, 6, 1 - s.timer / (s.gen > 1 ? 60 : 25), 'sGold'); }
       else if (s.mode === 'fight') fight(s.fight, look);
       else if (s.mode === 'do' && !act) doScene(look);
       else if (s.mode === 'meet' && s.meetK !== 'love' && !act) metScene();
       else if ((s.mode === 'date' || s.mode === 'meet') && !act) dateScene();
       else if (Sim.out(s) && !act) {
-        const mv = s.mode === 'walk' || s.mode === 'back', pack = Sim.party(s).slice(1), hd = pack.length ? 40 : 3 + Art.pets[look.stage].s.w / 2 + (mv ? 6 : 0);
+        const mv = s.mode === 'walk' || s.mode === 'back', pack = Sim.party(s).slice(1), hd = pack.length ? 40 : 3 + bodyOf(look).s.w / 2 + (mv ? 6 : 0);
         const trail = (sg, o) => pack.forEach((p, i) => pet(Sim.look(p, s), 32 + sg * [10, 20, 27][i] - (sg < 0 ? 2 : 0), FLOOR - (mv ? Math.floor(T * 6 + i + 1) % 2 : Math.abs(Math.sin(T * 8 + i + 1)) * 4), o));
         if (s.mode === 'back') { ground(s.cur, -T * 24); trail(1, {}); pet(look, pack.length ? 20 : 32, FLOOR - (Math.floor(T * 6) % 2), { eye: s.hurt ? 'x' : 'open', mouth: s.hurt ? 'sad' : 'flat' }); }
         else { ground(s.cur, mv ? T * 18 : 0); trail(-1, { eye: mv ? 'open' : 'happy' }); const j = mv ? Math.floor(T * 6) % 2 : Math.abs(Math.sin(T * 8)) * 4; pet(look, hd, FLOOR - j, { eye: mv ? 'open' : 'happy' }); if (s.mode === 'walk' && s.wantBoss && Math.floor(T * 4) % 2) ctext('WARNING', SB + 30, 3, 88); }

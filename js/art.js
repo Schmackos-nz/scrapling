@@ -17,6 +17,29 @@ const Art = (() => {
     bulwark: { s: half(`........#### .....###oooo ....#ooooooo ...#oooooooo ...#oooooooo ...#oooooooo ...#oooooooo ....#ooooooo ..###o###### .#+++#oooooo #++++#oooooo #+++#ooooooo #++++#oooooo #oo++#oooooo #ooo+#oooooo #ooo#ooooooo .##+#oooooo+ .#++#ooooo++ .#+++#ooo+++ ..#++######+ ...#ooo#..## ...#ooo#.... ...#####....`), ex: 4, ey: 4, es: 2, my: 7, head: 2, hand: [10, 15], arm: [9, 17] },
     grub: { s: half(`.........#.. ........#### ......##oooo ....##oooooo ...#oooooooo ..#ooooooooo ..#ooooooooo ..#ooooooooo .#oooooooooo .#oooooooooo .#ooooo##### #ooooooooooo #oo+oooooooo #o+++ooooooo #oo+oooooooo #oooooooooo+ #oooooooo+++ .#ooooo+++++ ..##########`), ex: 4, ey: 6, es: 2, my: 9, head: 4, hand: [11, 14], arm: [12, 16] }
   };
+  // The same heads without the original ears, as [row, left half], for creatures with other ears.
+  const bald = {
+    baby: [[0, '.......']], child: [[0, '........'], [1, '........'], [2, '....####'], [3, '..##oooo']], teen: [[0, '..........'], [1, '..........'], [2, '......####'], [3, '....##oooo'], [4, '...#oooooo']],
+    brute: [[0, '............'], [1, '............'], [2, '.......#####'], [3, '.....##ooooo'], [4, '....#ooooooo']], dasher: [...[0, 1, 2, 3, 4, 5].map(i => [i, '............']), [6, '......######'], [7, '....##oooooo']], bulwark: [], grub: [[0, '............']]
+  };
+  for (const k in bald) bald[k] = bald[k].map(([i, t]) => [i, [...t].map(q => val[q])]);
+  // Where things attach: up = ears on top (distance from centre, row), side = ears at the sides, both from the sprite's top.
+  const at = { baby: [4, 3, 6, 5], child: [4, 4, 7, 5], teen: [5, 5, 8, 6], brute: [6, 5, 9, 6], dasher: [5, 9, 9, 10], bulwark: [5, 3, 9, 4], grub: [6, 4, 10, 6] };
+  // Left ears; the right one is mirrored. [grown, small, at the side?, ink]. + is the second colour.
+  const ears = [null,
+    [full(`.###. #ooo# #o+o# #o+o# #ooo# .###.`), full(`.##. #oo# #o+# #oo#`)],
+    [full(`#..... ##.... #o#... #+o#.. #++o#. #++oo# #oooo#`), full(`#... ##.. #o#. #+o# #oo#`)],
+    [full(`.##. #oo# #+o# #+o# #+o# #+o# #+o# #oo# #oo#`), full(`.#. #o# #+# #+# #o# #o#`)],
+    [full(`.####. #oooo# #oooo# #ooo+# #oo++# #oo++# #o++#. .###..`), full(`.### #oo# #o+# #o+# .##.`), 1],
+    [full(`#..... #o#... #oo#.. .#oo#. .#ooo# ..#oo#`), full(`#... #o#. .#o# .#o#`), 0, 'bone'],
+    [full(`.##... #++#.. #++#.. .##... ..#... ..#... ...#.. ...#..`), full(`##.. ##.. ..#. ..#.`)],
+    [full(`#..#.. ##.##. .##++# ###++# .##++# ##.##. #..#..`), full(`#.#. .#+# ##+# .#+# #.#.`), 1],
+    null,
+    [full(`..###. .#ooo# #ooo#. #oo#.. #o+#.. #o+#.. #o++#. #o++#. .###..`), full(`.## #o# #+# #+# #+# .#.`), 1],
+    [full(`#..... ##.... #+#... #+o#.. .#oo#. .#ooo#`), full(`#... #+#. #oo# .#oo`)]];
+  // Tails, poking out on the left; the right end is hidden behind the body.
+  const tail = [null, full(`..##... .#++#.. #++++#. #++++#. .#++#.. ..##...`), full(`.##.... #++#... #oo#... #oo#... .#oo#.. ..#oo## ...#ooo ....###`), full(`..##.... .#++#... #++++#.. #++++#.. #oooo#.. #ooooo## .#oooooo ..#oooo# ...####.`), full(`#....... ##...... #o#.#... #oo#+#.. .#oo#+#. ..#oooo# ...#oooo ....####`), full(`..#..... .###.... #####... ..#..... ..#..... ..##.... ...##... ....####`), full(`.###... #...#.. #.#.#.. #.##... .#...## ..###.#`), full(`##...... #+#..... #++#.##. .#++#oo# .#++oooo #++#oo## #+#.##.. ##......`)];
+  const top = [null, half(`...# .#.# #o#o .#oo ..##`), half(`..# .#+ #++ #++ #++ ###`), full(`..###. .#...# .#.##. ..#... ..##..`), half(`....# #..#o ##.#o #o##o #####`), full(`.##...##. #oo#.#oo# #ooo#ooo# .###o###. ....#.... ....#....`), half(`..#### .#oooo #ooooo #oo#oo #o#.#o .#...#`)];
   const weapon = [
     full(`......## .....#+# ....#+#. ....##.. ...##... ..##.... .##..... ##......`),
     full(`...#.#.# ...#.#.# ...##### ....##.. ...##... ..##.... .##..... ##......`),
@@ -153,6 +176,6 @@ const Art = (() => {
   const font = F.map((h, i) => { let c = h.match(/../g).map(x => parseInt(x, 16)); if (i === 0) return [0, 0, 0]; while (c.length > 1 && !c[0]) c.shift(); while (c.length > 1 && !c[c.length - 1]) c.pop(); return c; });
   const tinySrc = 'A25755 B65656 C34443 D65556 E74647 F74644 G34553 H55755 I72227 J11152 K55655 L44447 M57755 N65555 O25552 P65644 Q25563 R65655 S34216 T72222 U55557 V55552 W55775 X55255 Y55222 Z71247 075557 126227 271747 371717 455711 574717 647757 771122 875757 975717 .00002 :02020 /11244 %51245 +02720 -00700 !22202 ?71202 \'22000 $36236 ,00024';
   const tiny = {}; tinySrc.split(' ').forEach(s => { tiny[s[0]] = [...s.slice(1)].map(Number); });
-  return { pets, weapon, hat, armourIcon, charm, food, poop, cup, bowl, wild, furn, nasty, sheep, goods, foe, boss, prop, icon, grave, ghost, rock, plaster, font, tiny };
+  return { bald, at, ears, tail, top, pets, weapon, hat, armourIcon, charm, food, poop, cup, bowl, wild, furn, nasty, sheep, goods, foe, boss, prop, icon, grave, ghost, rock, plaster, font, tiny };
 })();
 if (typeof module !== 'undefined') module.exports = Art;
