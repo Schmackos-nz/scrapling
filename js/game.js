@@ -321,6 +321,34 @@
       else callT = 5;
     }
   }
+  // ---------- family moments: about once per visit home, two of them walk up to each other and talk
+  let chat = null, chatIn = 20, homeWas = '';
+  function plan(a, b, hello) {
+    const kid = a.lvl < b.lvl ? a : b, old = kid === a ? b : a, couple = (a === s && b === s.mate) || (b === s && a === s.mate), raised = Sim.mine(a, b) || Sim.mine(b, a);
+    if (hello) return [a, b, ['cheer', 'happy'], 'heart', `${a.name} welcomes ${b.name} home!`];
+    if (couple) return [a, b, ['flirt', 'giggle', 'flirt'], 'heart', `${a.name} and ${b.name} are being sweet`];
+    if (raised && kid.lvl < 20) return any([[kid, old, ['ask', 'happy', 'giggle'], 'heart', `${kid.name} has a question for ${old.name}`], [old, kid, ['happy', 'giggle', 'happy'], 'heart', `${old.name} tells ${kid.name} a story`]]);
+    if (!raised && Math.random() < .45) return [a, b, ['angry', 'angry', 'angry'], 'cross', `${a.name} and ${b.name} are squabbling!`];
+    return any([[a, b, ['chat', 'giggle', 'giggle'], 'heart', `${a.name} tells ${b.name} a secret`], [a, b, ['happy', 'ask', 'happy'], 'heart', `${a.name} and ${b.name} catch up`]]);
+  }
+  function talkFamily(dt) {
+    if (s.mode !== homeWas) { if (s.mode === 'home' && homeWas === 'back') chatIn = 4 + Math.random() * 22; if (homeWas === 'home') chat = null; homeWas = s.mode; }
+    if (s.mode !== 'home' || act || game || replay || scr !== 'main' || s.hurt || s.sick) { if (chat && s.mode === 'home' && scr === 'main') chat = null; return; }
+    if (!chat) {
+      if ((chatIn -= dt) > 0) return; chatIn = 6; const ok = Sim.folks(s).filter(p => !p.hurt && !p.going && wander.has(p.pid)); if (ok.length < 2 || need3().length || (calling && T < calling.end)) return;
+      const x = p => wander.get(p.pid).x, seen = ok.filter(p => Math.abs(x(p) - cam - 32) < 34), one = any(seen.length ? seen : [s]), two = ok.filter(p => p !== one).sort((p, q) => Math.abs(x(p) - x(one)) - Math.abs(x(q) - x(one)))[Math.random() < .7 ? 0 : Math.floor(Math.random() * (ok.length - 1))];
+      const went = Sim.party(s), stay = ok.filter(p => !went.includes(p)), hello = s.timer > 30 && stay.length && ok.includes(s) && Math.random() < .4, [a, b, lines, sign, t] = hello ? plan(any(stay), s, 1) : plan(one, two), room1 = Math.floor(clamp(x(b), 0, Sim.rooms(s) * 64 - 1) / 64) * 64;
+      chat = { a, b, lines, sign, t, at: clamp(x(b), room1 + 21, room1 + 43), i: 0, next: 0, wait: 0, met: false };
+      for (const p of Sim.folks(s)) if (p !== a && p !== b && !p.going) { const w = wander.get(p.pid); if (w && Math.abs(w.x - chat.at) < 34) { w.tx = room1 >= 64 && w.x < chat.at || room1 + 64 >= Sim.rooms(s) * 64 ? room1 - 14 - Math.random() * 20 : room1 + 78 + Math.random() * 20; w.wait = 6; } } // give them some space
+      if (T - touched > 6) { look2 = room1 / 64; lookT = 12; } return;
+    }
+    const q = chat, A = wander.get(q.a.pid), B = wander.get(q.b.pid); if (!A || !B || q.a.going || q.b.going || Sim.folks(s).indexOf(q.a) < 0 || Sim.folks(s).indexOf(q.b) < 0 || (q.wait += dt) > 26) { chat = null; chatIn = 45; return; }
+    if (!q.met) { if (Math.abs(A.x - A.tx) < 1 && Math.abs(B.x - B.tx) < 1 && q.wait > .2) { q.met = true; say(q.t, 5); } return; }
+    if ((q.next -= dt) > 0) return;
+    if (q.i < q.lines.length) { const who = q.i % 2 ? q.b : q.a; q.now = who.pid; q.next = (sayAs(who, q.lines[q.i++]) || .8) + .35; }
+    else { if (q.sign === 'heart') s.mood = Math.min(100, s.mood + 2); chat = null; chatIn = 60 + Math.random() * 60; lookT = Math.min(lookT, 1.5); }
+  }
+  const chatting = p => chat && (chat.a.pid === p.pid || chat.b.pid === p.pid);
   // ---------- menus
   const open = (fn, push = true) => { if (push && scr === 'menu') stack.push([menu.fn, menu.cur, menu.off]); const m = fn(); menu = { cur: 0, off: 0, ...m, fn }; menu.cur = Math.max(0, menu.rows.findIndex(r => r.go)); scr = 'menu'; };
   const refresh = () => { const { cur, off, fn } = menu; Object.assign(menu, fn()); menu.cur = Math.min(cur, menu.rows.length - 1); menu.off = off; };
@@ -417,7 +445,7 @@
       R('Graveyard', () => open(M.graves)), R('Start over', () => open(() => ({ title: 'Start over?', rows: [...Tx(`${s.name}${Sim.everyone(s).length > 1 ? ' and the whole family' : ''} will leave for good, with everything you own. This can't be undone.`), R('Keep playing', back), R('Say goodbye', () => { home(); naming(); })] })))] }),
     log: () => ({ title: 'Journal', rows: s.log.slice().reverse().flatMap(e => { const d = new Date(e.t); return [{ l: d.toLocaleDateString('en', { weekday: 'short' }) + ' ' + d.getHours() + ':' + ('' + d.getMinutes()).padStart(2, '0'), txt: 1, dim: 1 }, ...Tx(e.m), { l: '', txt: 1 }]; }).concat(s.log.length ? [] : Tx('Nothing yet.')) }),
     graves: () => ({ title: 'Graveyard', rows: meta.graves.length ? meta.graves.flatMap(g => [{ l: g.n, right: 'level ' + g.l, txt: 1 }, ...Tx(`${g.gen ? 'Generation ' + g.gen + '. ' : ''}Lived ${g.h < 48 ? g.h + ' hours' : Math.round(g.h / 24) + ' days'}, won ${g.k} fights. Died ${Sim.how(g.w)}.`, { dim: 1 }), { l: '', txt: 1 }]) : Tx('Empty. Keep it that way.') }),
-    help: () => ({ title: 'How to play', rows: Tx('Your pet hatches, then goes out by itself, even while this page is closed: fighting, fishing, foraging, swimming, hunting for chests and more. All of it earns experience, and so does the passing of time. Finds are put on if they are better.\n \nYour job is CARE: feed, clean, heal, play and put to bed. A hungry, filthy, tired or sad pet stays home. Tap a bar to jump straight to it, or tap the level to see experience. Everyone wanders the house; tap < or > to look in other rooms, or tap somebody to hear them talk. If one calls out, the bubble shows what is wanted. Voices follow looks, so families sound alike.\n \nLOO: grown-ups find the toilet by themselves. Anyone under level 20 may go wherever they are, and you clean up. Use CARE, Clean, Potty break to beat them to it.\n \nREST: your pet falls asleep when nearly worn out, or you can put it to bed early. Tap a sleeping pet to guard its dream: pop the bad energy, and let the good things drift in. Fill the bar and the dream turns sweet: rest is 50 times faster until fully rested.\n \nBadly hurt? Use CARE, Heal. Injury, illness or an empty belly will kill in under a day. A deadly blow in battle has an even chance of being survived in critical condition, which takes three rounds of nursing.\n \nTap during a fight to cheer. Cheers charge a super hit and help dodge big boss attacks.\n \nFAMILY: strangers turn up now and then. Some become rivals, some friends. A grown pet (level 20) may flirt, and in time fall in love. After enough dates they move in together, fight side by side and have eggs. Babies inherit their looks from both parents, some more from one than the other. Children join in from level 5.\n \nPets live 9 to 12 days. When one dies, the partner and then the children take over and keep everything. If nobody is left, you start again.\n \nFAMILY also holds the gear. Spend coins in the SHOP. A bigger house holds more children.\n \nBeat bosses and grow your family, and the world on screen will gain colour.\n \nOn a keyboard: A next, B choose, C back.') })
+    help: () => ({ title: 'How to play', rows: Tx('Your pet hatches, then goes out by itself, even while this page is closed: fighting, fishing, foraging, swimming, hunting for chests and more. All of it earns experience, and so does the passing of time. Finds are put on if they are better.\n \nYour job is CARE: feed, clean, heal, play and put to bed. A hungry, filthy, tired or sad pet stays home. Tap a bar to jump straight to it, or tap the level to see experience. Everyone wanders the house; tap < or > to look in other rooms, or tap somebody to hear them talk. At home they stop to talk to each other now and then. If one calls out, the bubble shows what is wanted. Voices follow looks, so families sound alike.\n \nLOO: grown-ups find the toilet by themselves. Anyone under level 20 may go wherever they are, and you clean up. Use CARE, Clean, Potty break to beat them to it.\n \nREST: your pet falls asleep when nearly worn out, or you can put it to bed early. Tap a sleeping pet to guard its dream: pop the bad energy, and let the good things drift in. Fill the bar and the dream turns sweet: rest is 50 times faster until fully rested.\n \nBadly hurt? Use CARE, Heal. Injury, illness or an empty belly will kill in under a day. A deadly blow in battle has an even chance of being survived in critical condition, which takes three rounds of nursing.\n \nTap during a fight to cheer. Cheers charge a super hit and help dodge big boss attacks.\n \nFAMILY: strangers turn up now and then. Some become rivals, some friends. A grown pet (level 20) may flirt, and in time fall in love. After enough dates they move in together, fight side by side and have eggs. Babies inherit their looks from both parents, some more from one than the other. Children join in from level 5.\n \nPets live 9 to 12 days. When one dies, the partner and then the children take over and keep everything. If nobody is left, you start again.\n \nFAMILY also holds the gear. Spend coins in the SHOP. A bigger house holds more children.\n \nBeat bosses and grow your family, and the world on screen will gain colour.\n \nOn a keyboard: A next, B choose, C back.') })
   };
   function itemRow(i, worn) { const p = person(); return R(i.n + (i.up ? ' +' + i.up : ''), () => open(() => itemMenu(i.id)), { sub: brief(i), ic: iconOf(i), ink: inkOf(i), right: worn ? '' : (d => d > 0.05 ? '+' + fmt(d) : '')(Sim.itemPower(p, i, s) - (p.gear[i.slot] ? Sim.itemPower(p, p.gear[i.slot], s) : 0)) }); }
   const iconOf = i => ({ weapon: Art.weapon, hat: Art.hat, armour: Art.armourIcon, charm: Art.charm })[i.slot][i.k];
@@ -540,6 +568,7 @@
       const at = Sim.folks(s).filter(q => q.going > 0).sort((a, b) => a.pid - b.pid).indexOf(p); w.tx = LOO - at * 13; w.wait = 0;
       if (at) p.going = Math.max(p.going, 8); else if (Math.abs(w.x - LOO) < 1.5) p.going = Math.min(p.going, 4); else p.going = Math.max(p.going, 5);
     }
+    else if (chatting(p)) { const left = chat.side || (chat.side = (wander.get(chat.a.pid) || w).x <= (wander.get(chat.b.pid) || w).x ? chat.a.pid : chat.b.pid); w.tx = chat.at + (left === p.pid ? -10 : 10); w.wait = 1; }
     const d = w.tx - w.x, v = (p.going > 0 ? 26 : p.lvl < 5 ? 9 : 14) * slow * dt; w.moving = slow > 0 && Math.abs(d) > .5;
     if (w.moving) w.x += Math.sign(d) * Math.min(Math.abs(d), v);
     else if ((w.wait -= dt) <= 0) { const here = Math.floor(w.x / 64), n = Math.random() < .45 ? here : clamp(here + (Math.random() < .5 ? -1 : 1) * (Math.random() < .3 ? 2 : 1), 0, Sim.rooms(s) - 1); w.tx = clamp(n * 64 + 11 + Math.random() * 42, 11, end - 11); w.wait = 1.5 + Math.random() * 4; }
@@ -717,6 +746,9 @@
     rest.filter(front).forEach(draw);
     if (s.soiled || s.clean < 20) for (let i = 0; i < 3; i++) S(petX - 10 + i * 10, FLOOR - 24 + (Math.floor(T * 4) + i) % 3, 3);
     if (s.sick && Math.floor(T * 2) % 2) spr(Art.ghost, 50 - ox, 18, { ghost: 1 });
+    if (chat && chat.met) { // hearts, or crossness, over whoever is talking
+      const w = wander.get(chat.now), p = Sim.byId(s, chat.now); if (w && p) { const y = (p === s ? FLOOR : depth(p)) - bodyOf(Sim.look(p, s)).s.h - 7; if (chat.sign === 'heart') heart(w.x - 2 + Math.sin(T * 3) * 2, y - (T * 5) % 6); else inked('red', () => { const X = w.x, Y = y - Math.floor(T * 5) % 2; for (const [a, b] of [[-2, -1], [-1, -1], [1, -1], [2, -1], [-2, 1], [-1, 1], [1, 1], [2, 1], [-1, -2], [1, -2], [-1, 2], [1, 2]]) S(X + a, Y + b, 2); }); }
+    }
     if (calling && T < calling.end) { const w = wander.get(calling.pid), p = Sim.byId(s, calling.pid); if (w && p) { const X = Math.round((w.x - cam) * 2), Y = SB + (p === s ? FLOOR : depth(p)) * 2 - bodyOf(Sim.look(p, s)).s.h * 2 - 26 - Math.floor(T * 4) % 2; if (X > -8 && X < 136) { const x0 = clamp(X - 9, 1, 108); rect(x0, Y, 19, 17, 3); rect(x0 + 1, Y + 1, 17, 15, 0); rect(clamp(X, 4, 122), Y + 17, 3, 2, 3); fine(Art.icon[calling.icon], x0 + 4, Y + 3); } } }
     ox = 0; const v = viewRoom(), last = Sim.rooms(s) - 1, blink = Math.floor(T * 2) % 2; // peek next door
     if (v > 0) { text('<', 2, SB + 30); if (blink && s.poops.some(x => x < v * 64)) text('!', 9, SB + 30); } if (v < last) { text('>', 121, SB + 30); if (blink && s.poops.some(x => x >= (v + 1) * 64)) text('!', 116, SB + 30); }
@@ -890,7 +922,7 @@
   dlg.querySelector('form').addEventListener('submit', () => {
     wakeAudio(); const name = nm.value.replace(/[^\x20-\x7e]/g, '').trim().slice(0, 10);
     if (renaming) { if (name) renaming.name = name; renaming = null; save(); if (menu) refresh(); return; }
-    s = Sim.create(name || 'Biff', Date.now(), pickedSex()); wander.clear(); cam = lookT = 0; askSex = false; who = 0; wave = null; fx = []; act = game = replay = lootShow = null; msgT = 0; home(); save();
+    s = Sim.create(name || 'Biff', Date.now(), pickedSex()); wander.clear(); chat = null; cam = lookT = 0; askSex = false; who = 0; wave = null; fx = []; act = game = replay = lootShow = null; msgT = 0; home(); save();
     if (!meta.help) { meta.help = true; saveMeta(); open(M.help); } if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
   });
 
@@ -962,7 +994,7 @@
     if (!s) { ctext('Scrapling', 60); const i = Math.floor(T * 4) % 2; setScene('house', 0); shx = i; spr(Art.pets.egg.s, 26, 26); shx = 0; return flush(dt); }
     if (Date.now() - s.t > 5 * 60000 && s.mode !== 'dead') catchUp(); else Sim.advance(s, Date.now(), busy(), onEv);
     msgT -= dt; shake -= dt; for (let i = 0; i < 4; i++) { flashP[i] -= dt; lungeP[i] -= dt; } flashE -= dt; lungeE -= dt; hop -= dt; superT -= dt; zapT -= dt; stunT -= dt; sweetT -= dt; winding -= dt;
-    if (tune && !(act && act.k === 'dance')) { stopTune(); talk.clear(); } ambience(dt);
+    if (tune && !(act && act.k === 'dance')) { stopTune(); talk.clear(); } if (!s.t || s.mode === 'dead') chat = null; else talkFamily(dt); ambience(dt);
     if (act && (act.a += dt) > act.d) { if (act.k === 'sweep') { s.poops = []; s.mood = Math.min(100, s.mood + 3); save(); } act = null; }
     if (replay) { const f = replay.f; replay.acc += dt; while (replay && replay.acc > Sim.STEP) { replay.acc -= Sim.STEP; Sim.stepFight(f, e => onEv(e, true)); } if (f.end && (replay.end += dt) > 2) { replay = null; fx = []; } }
     if (scr === 'main' && !game && !act && !replay && !dlg.open) {
@@ -994,7 +1026,7 @@
   // ---------- go
   size(); s = load(KEY, null); if (s && s.v !== 1) s = null; if (s) { askSex = !s.sex && s.mode !== 'dead'; if (!s.sex) s.sex = 'f'; Sim.migrate(s); }
   if (s) { if (s.mode === 'dead') scr = 'dead'; else catchUp(); } else naming();
-  window.Scrapling = { get cam() { return cam; }, talk, snd, speak, get calling() { return calling; }, set touched(v) { touched = v; }, set callT(v) { callT = v; }, get ac() { return ac; }, get bus() { return bus; }, get xpT() { return xpT; }, wander, showRoom, show, get menu() { return menu; }, get tune() { return tune; }, get act() { return act; }, get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
+  window.Scrapling = { get cam() { return cam; }, talk, snd, speak, get chat() { return chat; }, set chatIn(v) { chatIn = v; }, get calling() { return calling; }, set touched(v) { touched = v; }, set callT(v) { callT = v; }, get ac() { return ac; }, get bus() { return bus; }, get xpT() { return xpT; }, wander, showRoom, show, get menu() { return menu; }, get tune() { return tune; }, get act() { return act; }, get s() { return s; }, set s(v) { s = v; }, get scr() { return scr; }, get game() { return game; }, choose, btn, M, open, home, onEv, newGame };
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
