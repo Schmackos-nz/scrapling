@@ -139,7 +139,7 @@ const Sim = (() => {
   // Fills in anything an older save lacks.
   function migrate(s) {
     const d = { pid: 1, npid: 2, life: lifespan(), inh: 0, wound: 0, gen: 1, kc: s.tot.kills, fur: wild('fur'), mark: 0, kin: null, pa: [], out: true, old: false, egg: 0, crit: 0, loo: 80, going: 0,
-      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, friends: [], gang: '', visit: null, visT: 0, helpT: 0, pal: 0, cool: {}, joy: 70, reel: [], door: null, doorT: s.t + H * 1000, robT: s.t + (3 + rnd() * 6) * 24 * H * 1000, law: null, bodies: [], post: [], gone: [], began: s.born, doing: null, passT: 0, strT: 0, meetK: 'love', flirts: 0, flame: null, rival: null };
+      mate: null, kids: [], crush: null, meet: null, dateT: 0, eggT: 0, heir: 0, past: [], rites: [], own: {}, house: 0, fresh: 0, toyT: 0, danceT: 0, robT: 0, dream: 0, sweet: false, shop: null, era: 0, seen: 0, friends: [], gang: '', visit: null, visT: 0, helpT: 0, pal: 0, cool: {}, joy: 70, reel: [], door: null, doorT: s.t + H * 1000, robT: s.t + (3 + rnd() * 6) * 24 * H * 1000, law: null, bodies: [], post: [], gone: [], began: s.born, doing: null, passT: 0, strT: 0, meetK: 'love', flirts: 0, flame: null, rival: null };
     for (const k in d) if (s[k] === undefined) s[k] = d[k];
     s.tot.did = s.tot.did || 0;
     // Partner, children and sweetheart need the newer fields too, not only the head of the house.
@@ -815,6 +815,7 @@ const Sim = (() => {
   // Somebody dies. If it was the head of the house, the next in line takes over and keeps everything.
   function dieP(s, p, why, ev) {
     s.past.push({ n: p.name, sex: p.sex, l: p.lvl, h: Math.round((s.t - p.born) / 3600000), w: why, k: p.kc, gen: p.gen });
+    s.rites.push({ n: p.name, l: look(p, s), h: Math.round((s.t - p.born) / 3600000), k: p.kc }); if (s.rites.length > 3) s.rites.shift(); // still to be buried
     if (s.past.length > 60) { s.past.shift(); s.gv = Math.max(0, (s.gv || 0) - 1); }
     note(s, `${p.name} died ${how(why)}`); s.why = why;
     const id = p.pid, pa = p.pa, was = { name: p.name, why }, gear = SLOTS.map(k => p.gear[k]).filter(Boolean), head = p === s;
@@ -828,6 +829,8 @@ const Sim = (() => {
     mark(s, 'pass', 10, `${was.name} died ${how(why)}`, folks(s)); for (const q of folks(s)) feel(q, 'grief', pa.includes(q.pid) || q.pa.includes(id) || head && q === s ? 75 : 50, `Misses ${was.name}`);
     s.mood = Math.min(s.mood, 45); ev && ev({ k: 'pass', was, head });
   }
+  // After the funeral: saying goodbye together makes it a little easier.
+  function mourned(s) { s.rites = []; feelAll(s, 'grief', -20); s.mood = Math.min(100, s.mood + 5); }
   function advance(s, now, busy, ev) {
     if (now < s.t) { if (s.t - now > 5000) s.t = now; return; }   // clock moved backwards
     const big = now - s.t > 60000; let guard = 4e6;
@@ -894,6 +897,6 @@ const Sim = (() => {
     for (const p of folks(s)) { const g = Math.min(Math.round(score * 3), Math.max(0, trainCap(p) - (p.str + p.agi + p.vit))); p[stat] += g; best = Math.max(best, g); }
     return best;
   }
-  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, LOOKS, GENES, genes, shown, inherit, after, DO, startDo, stranger, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer, FEEL, BAD, GOOD, TRAITS, FIX, PARTY, FAVOUR, feel, feelAll, worst, best, joy, joyAll, fixes, fix, coolFor, chatted, pals, palOf, closeness, befriend, fallOut, makeUp, invite, canHost, favour, mark, ring, answer, doorEnd, readLetter, letter, rob, police, reply, clearUp, HIDE };
+  return { H, STEP, SLOTS, RAR, NERVE, ZONES, FX, UNI, sheet, CF, FOOD, POTION, BAG, create, note, stats, power, comfort, itemPower, next, stage, makeItem, relic, sellVal, upCost, gain, equip, sell, upgrade, enemy, makeFight, stepFight, cheer, odds, need, bossReady, zoneName, unfit, sendOut, goHome, out, look, step, advance, feed, bandage, medicine, train, trainCap, fmt, clamp, cf, xp, GOODS, HOUSES, NAMES, ERA, GROWN, migrate, folks, everyone, LOOKS, GENES, genes, shown, inherit, after, DO, startDo, stranger, rooms, potty, capOf, how, needsNurse, CRIT, grown, elder, byId, mine, party, room, goDate, leave, heirOf, canMeet, canEgg, bathe, dreamX, soothe, buy, buyHouse, price, rack, buyGear, outfit, dieP, layEgg, newcomer, FEEL, BAD, GOOD, TRAITS, FIX, PARTY, FAVOUR, feel, feelAll, worst, best, joy, joyAll, fixes, fix, coolFor, chatted, pals, palOf, closeness, befriend, fallOut, makeUp, invite, canHost, favour, mark, ring, answer, doorEnd, readLetter, letter, rob, police, reply, clearUp, HIDE, mourned };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
